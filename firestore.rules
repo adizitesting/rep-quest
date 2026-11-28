@@ -6,6 +6,9 @@ service cloud.firestore {
     function isCoach() {
       return signedIn() && exists(/databases/$(database)/documents/coaches/$(request.auth.uid));
     }
+    function isHead() {
+      return isCoach() && get(/databases/$(database)/documents/coaches/$(request.auth.uid)).data.role == 'head';
+    }
 
     // Each player owns their own profile + workout log. Everyone in the squad can read them.
     match /players/{uid} {
@@ -41,10 +44,16 @@ service cloud.firestore {
       allow delete: if isCoach();
     }
 
-    // Coach list: you add yourself here by hand in the Firebase console. The app can't change it.
+    // Coach list. The head coach (role "head", set once by hand in the Firebase console)
+    // can make other players coaches or remove them from the app. Nobody can change a head coach
+    // or their own entry from the app.
     match /coaches/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
-      allow write: if false;
+      allow read: if signedIn() && (request.auth.uid == uid || isHead());
+      allow create, update: if isHead() && uid != request.auth.uid
+        && !(exists(/databases/$(database)/documents/coaches/$(uid)) && get(/databases/$(database)/documents/coaches/$(uid)).data.role == 'head')
+        && request.resource.data.keys().hasOnly(['role'])
+        && request.resource.data.role == 'coach';
+      allow delete: if isHead() && uid != request.auth.uid && resource.data.role != 'head';
     }
   }
 }

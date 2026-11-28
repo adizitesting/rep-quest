@@ -390,7 +390,7 @@ function drawAthlete({level, gear, color, skin}){            // sanitize shared 
 
 // ---------- state ----------
 const S = {
-  db: null, user: null, uid: null, isOwner: false, mode: "loading", // loading | live | local
+  db: null, user: null, uid: null, isOwner: false, isHead: false, coaches: {}, mode: "loading", // loading | live | local
   me: null,            // my player doc
   players: {},         // uid -> doc
   awards: [],          // [{id, ...}]
@@ -612,7 +612,7 @@ function viewCoach(){
         ? h("span", {style: "display:flex;gap:6px"}, h("button", {class: "mini danger", onclick: () => delAward(a.id)}, "Remove"), h("button", {class: "mini", onclick: () => { S.confirmAward = null; render(); }}, "Keep"))
         : h("button", {class: "mini", "aria-label": "Remove this award", onclick: () => { S.confirmAward = a.id; render(); }}, "Undo"))))
     : h("p", {class: "sub"}, "Nothing given to this player yet."));
-  return [h("p", {class: "sub"}, "Only you see this tab. Awards and ranks show up on your players' phones right away."), give, rank, log];
+  return [h("p", {class: "sub"}, "Only coaches see this tab. Awards and ranks show up on your players' phones right away."), give, rank, log, coachesCard(rows)];
 }
 async function giveAward(){
   const xp = Math.trunc(Number(C.xp)), note = C.note.trim().slice(0, 80), badge = C.badge.trim().slice(0, 24);
@@ -631,6 +631,33 @@ async function setRank(title){
   title = (title || "").trim().slice(0, 24);
   try { title ? await S.db.doc("ranks/" + C.to).set({title}) : await S.db.doc("ranks/" + C.to).delete(); C.rank = title; toast(title ? `Rank set: ${title}` : "Rank back to automatic"); }
   catch { toast("Couldn't save the rank. Try again."); }
+}
+// Head coach only: promote or remove coaches. The Firestore rules enforce this too.
+function coachesCard(rows){
+  if (!S.isHead || S.backend !== "firebase") return null;
+  return h("section", {class: "card stack"},
+    h("h2", {style: "margin:0"}, "Coaches"),
+    h("p", {class: "sub"}, "As head coach you choose who else can give XP, badges and ranks. Players show up here once they've picked a gamer tag."),
+    h("div", {}, ...rows.map(r => {
+      const role = S.coaches[r.uid], me = r.uid === S.uid, key = "c:" + r.uid;
+      const label = role === "head" ? "Head coach" : role ? "Coach" : "Player";
+      let ctl;
+      if (me || role === "head") ctl = h("span", {class: "note"}, me ? "You" : "");
+      else if (S.confirmCoach === key) ctl = h("span", {style: "display:flex;gap:6px"},
+        h("button", {class: "mini" + (role ? " danger" : ""), onclick: () => setCoach(r.uid, !role)}, role ? "Remove" : "Confirm"),
+        h("button", {class: "mini", onclick: () => { S.confirmCoach = null; render(); }}, "Cancel"));
+      else ctl = h("button", {class: "mini", onclick: () => { S.confirmCoach = key; render(); }}, role ? "Remove coach" : "Make coach");
+      return h("div", {class: "row"}, h("div", {class: "grow"}, h("b", {}, displayName(r.uid, r.p)), h("div", {class: "note"}, label)), ctl);
+    })));
+}
+async function setCoach(uid, on){
+  S.confirmCoach = null;
+  const name = displayName(uid, S.players[uid]);
+  try {
+    on ? await S.db.doc("coaches/" + uid).set({role: "coach"}) : await S.db.doc("coaches/" + uid).delete();
+    toast(on ? `${name} is now a coach` : `${name} is no longer a coach`);
+  } catch (e) { toast(e && e.code === "permission-denied" ? "Firebase refused that. Publish the latest Rep Quest rules first." : "Couldn't save that. Try again."); }
+  render();
 }
 async function delAward(id){ S.confirmAward = null; try { await S.db.doc("awards/" + id).delete(); toast("Award removed"); } catch { toast("Couldn't remove it. Try again."); } }
 
@@ -848,7 +875,8 @@ async function bootFirebase(){
     await new Promise(res => { const un = auth.onAuthStateChanged(() => { un(); res(); }); });
     if (!auth.currentUser) await auth.signInAnonymously();
     const uid = auth.currentUser.uid;
-    try { S.isOwner = (await db.doc("coaches/" + uid).get()).exists; } catch { S.isOwner = false; }
+    try { const cd = await db.doc("coaches/" + uid).get(); S.isOwner = cd.exists; S.isHead = cd.exists && (cd.data() || {}).role === "head"; } catch { S.isOwner = S.isHead = false; }
+    if (S.isHead) db.collection("coaches").onSnapshot(snap => { const m = {}; for (const d of snap.docs) if (d.exists) m[d.id] = (d.data() || {}).role || "coach"; S.coaches = m; render(); }, () => {});
     startLive(db, uid);
   } catch (e) {
     S.backend = null;

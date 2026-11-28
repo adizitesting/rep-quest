@@ -37,7 +37,8 @@ REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
    - Firebase: Firestore Database > Data > Start collection.
        Collection ID: coaches
        Document ID: paste your Player ID
-       Add a field: role (string) = coach > Save.
+       Add a field: role (string) = head > Save.
+       ("head" makes you head coach: you can make other players coaches from the Coach tab.)
    - Close and reopen the app. The Coach tab appears.
 
 7. INVITE YOUR SQUAD
