@@ -826,7 +826,14 @@ function startLive(db, uid){
     }
     if (!snap.metadata.fromCache) { clearTimeout(timer); S.stale = false; }
     render(); resolveNames();
-  }, () => { clearTimeout(timer); S.stale = true; if (S.mode === "loading") startLocal("Can't reach the squad right now. Progress is saved on this device for now."); else render(); });
+  }, e => {
+    clearTimeout(timer); S.stale = true;
+    const c = e && e.code || "";
+    const why = c.includes("permission-denied") ? "The database refused access. In Firebase, open Firestore Database → Rules, paste the Rep Quest rules and tap Publish."
+      : (c.includes("not-found") || c.includes("failed-precondition")) ? "The squad database doesn't exist yet. In Firebase, open Firestore Database → Create database (production mode)."
+      : "Can't reach the squad right now. Progress is saved on this device for now.";
+    if (S.mode === "loading") startLocal(why + (c ? " [" + c + "]" : "")); else render();
+  });
   db.collection("awards").onSnapshot(snap => { S.awards = snap.docs.filter(d => d.exists).map(d => ({id: d.id, ...d.data()})); render(); resolveNames(); }, () => {});
   db.collection("ranks").onSnapshot(snap => { const r = {}; for (const d of snap.docs) if (d.exists) r[d.id] = d.data(); S.ranks = r; render(); }, () => {});
 }
@@ -846,9 +853,10 @@ async function bootFirebase(){
   } catch (e) {
     S.backend = null;
     const c = e && e.code || "";
-    startLocal(c.includes("operation-not-allowed") ? "Squad setup isn't finished: turn on Anonymous sign-in in Firebase (Authentication → Sign-in method)."
+    startLocal((c.includes("operation-not-allowed") || c.includes("admin-restricted-operation")) ? "Squad setup isn't finished: turn on Anonymous sign-in in Firebase (Authentication → Sign-in method)."
       : c.includes("network") ? "You're offline, so this session is solo. Squad sync comes back when you reopen the app online."
-      : "Couldn't reach the squad server, so this session is solo for now.");
+      : c.includes("api-key") ? "The Firebase settings in firebase-config.js don't match your project."
+      : "Couldn't reach the squad server, so this session is solo for now." + (c ? " [" + c + "]" : " [" + String(e && e.message || e).slice(0, 80) + "]"));
   }
 }
 async function boot(){
