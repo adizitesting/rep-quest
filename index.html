@@ -113,6 +113,10 @@ input[type=text],input[type=number],select{width:100%;padding:12px;border-radius
 .presets button{flex:1 1 auto;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--surface2);font-weight:800;min-height:44px}
 .presets button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
 .err{color:var(--bad);font-size:14px;font-weight:700;min-height:1.2em;margin:0}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#1f1f1f;font-family:var(--body,inherit);font-size:17px;font-weight:700;letter-spacing:0;border:2px solid #dadce0;box-shadow:0 3px 0 #c4c7cc}
+.gbtn .g{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:conic-gradient(#ea4335 0 25%,#fbbc05 0 50%,#34a853 0 75%,#4285f4 0);color:#fff;font:800 15px/1 Arial,sans-serif}
+.gbtn:disabled{opacity:.6}
+.or{text-align:center;color:var(--muted,#667);font-size:13px;font-weight:700;margin:2px 0}
 .ok{color:var(--good);font-size:14px;font-weight:700}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:2px solid var(--line);padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 nav.tabs .in{max-width:560px;margin:0 auto;display:flex;gap:6px}
@@ -641,16 +645,60 @@ function accountCard(){
   return h("section", {class: "card stack"},
     h("h2", {style: "margin:0"}, "Account"),
     u.isAnonymous
-      ? h("p", {class: "sub"}, "You're playing as a guest on this phone. Save your progress with an email so you can sign in on a new phone.")
-      : h("p", {class: "sub"}, "Signed in as ", h("b", {}, u.email || "your account"), ". Your progress is saved to your account."),
+      ? h("p", {class: "sub"}, "You're playing as a guest on this phone. Save your progress with Google or an email so you can sign in on a new phone.")
+      : h("p", {class: "sub"}, "Signed in as ", h("b", {}, u.email || u.displayName || "your account"), isGoogleUser(u) ? " with Google" : "", ". Your progress is saved to your account."),
+    u.isAnonymous ? googleButton("link") : null,
     u.isAnonymous
-      ? h("div", {class: "grid2"}, h("button", {class: "mini", style: "min-height:48px", onclick: () => openSheet({kind: "account", mode: "link"})}, "Save my progress"),
+      ? h("div", {class: "grid2"}, h("button", {class: "mini", style: "min-height:48px", onclick: () => openSheet({kind: "account", mode: "link"})}, "Save with email"),
                                    h("button", {class: "mini", style: "min-height:48px", onclick: () => openSheet({kind: "account", mode: "signin"})}, "I have an account"))
       : h("button", {class: "mini", style: "min-height:48px", onclick: () => openSheet({kind: "account", mode: "signout"})}, "Sign out"),
     h("div", {class: "row", style: "padding:0"}, h("div", {class: "grow note"}, "Player ID: ", h("span", {id: "pid", style: "user-select:all;word-break:break-all"}, u.uid)), copyBtn));
 }
-function authMsg(e){
+// ---------- Google sign-in ----------
+// Uses a popup (not a redirect): redirects break in Safari when the app isn't hosted on the
+// Firebase authDomain, which is the case on GitHub Pages.
+function isGoogleUser(u){ return !!(u && u.providerData && u.providerData.some(p => p && p.providerId === "google.com")); }
+function googleProvider(){ const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt: "select_account"}); return p; }
+// mode "link": keep this phone's guest progress and attach it to the Google account.
+// mode "signin": switch this phone to an existing account (guest progress here is replaced).
+function googleButton(mode, errEl){
+  const label = "Continue with Google";
+  const btn = h("button", {class: "big gbtn", type: "button"}, h("span", {class: "g", "aria-hidden": "true"}, "G"), label);
+  const err = errEl || h("p", {class: "err", role: "alert"});
+  btn.addEventListener("click", async () => {
+    if (!S.fb || !S.fb.auth) return;
+    btn.disabled = true; btn.lastChild.textContent = "ONE SEC…"; err.textContent = "";
+    const auth = S.fb.auth, cur = auth.currentUser;
+    try {
+      if (mode === "link" && cur && cur.isAnonymous) {
+        try {
+          await cur.linkWithPopup(googleProvider());
+          closeSheet(); toast("Progress saved to your Google account"); render();
+          return;
+        } catch (e) {
+          // That Google account already has Rep Quest progress: sign in to it instead.
+          if ((e && e.code || "").includes("credential-already-in-use") && e.credential) {
+            await auth.signInWithCredential(e.credential); location.reload(); return;
+          }
+          throw e;
+        }
+      }
+      await auth.signInWithPopup(googleProvider());
+      location.reload();
+    } catch (e) {
+      err.textContent = authMsg(e, "google");
+      btn.disabled = false; btn.lastChild.textContent = label;
+    }
+  });
+  return errEl ? btn : h("div", {class: "stack"}, btn, err);
+}
+function authMsg(e, via){
   const c = e && e.code || "";
+  if (c.includes("popup-closed-by-user") || c.includes("cancelled-popup-request") || c.includes("user-cancelled")) return "Google sign-in was cancelled.";
+  if (c.includes("popup-blocked")) return "The Google window was blocked. Allow pop-ups for this site and try again.";
+  if (c.includes("unauthorized-domain")) return "Google sign-in isn't allowed on this web address yet (Firebase → Authentication → Settings → Authorized domains).";
+  if (c.includes("account-exists-with-different-credential")) return "That email already has an account with a password. Sign in with email instead.";
+  if (via === "google" && c.includes("operation-not-allowed")) return "Google sign-in isn't turned on in Firebase yet (Authentication → Sign-in method → Google).";
   if (c.includes("email-already-in-use") || c.includes("credential-already-in-use")) return "That email already has an account. Use \"I have an account\" instead.";
   if (c.includes("invalid-email")) return "That email doesn't look right.";
   if (c.includes("weak-password")) return "Use at least 6 characters for the password.";
@@ -662,7 +710,7 @@ function authMsg(e){
 }
 function accountSheet(s){
   if (s.mode === "signout") return [h("h2", {style: "margin:0"}, "Sign out?"),
-    h("p", {class: "sub"}, "Your progress stays in your account. Sign back in any time with your email and password."),
+    h("p", {class: "sub"}, isGoogleUser(S.fb.auth.currentUser) ? "Your progress stays in your account. Sign back in any time with Google." : "Your progress stays in your account. Sign back in any time with your email and password."),
     h("button", {class: "big", onclick: async () => { try { await S.fb.auth.signOut(); } catch {} location.reload(); }}, "SIGN OUT"),
     h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
   const link = s.mode === "link";
@@ -686,6 +734,8 @@ function accountSheet(s){
   });
   return [h("h2", {style: "margin:0"}, link ? "Save your progress" : "Sign in"),
     h("p", {class: "sub"}, link ? "Keeps your level, XP and gear safe, and lets you sign in on another phone." : "Signing in switches this phone to your saved account. Guest progress on this phone is replaced."),
+    googleButton(link ? "link" : "signin", err),
+    h("p", {class: "or"}, "or use email"),
     h("label", {class: "f"}, "Email", email), h("label", {class: "f"}, "Password", pw), err, go,
     h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
 }

@@ -4,7 +4,7 @@ REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
    - Go to console.firebase.google.com and sign in with a Google account.
    - Create a project called "rep-quest". You can turn Google Analytics off.
    - On the project home, click the web icon </> to add a web app. Name it "Rep Quest".
-     Skip Firebase Hosting (you're using Netlify).
+     Skip Firebase Hosting (the app is hosted on GitHub Pages).
    - Firebase shows a block called firebaseConfig. Keep that page open.
 
 2. PASTE YOUR SETTINGS
@@ -16,6 +16,9 @@ REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
 3. TURN ON SIGN-IN
    - Firebase: Build > Authentication > Get started > Sign-in method.
    - Enable "Anonymous". Enable "Email/Password" (plain email/password, not the email link option).
+   - Enable "Google": pick a support email (yours) and Save.
+   - Authentication > Settings > Authorized domains > Add domain: adizitesting.github.io
+     (without this, Google sign-in shows "isn't allowed on this web address").
 
 4. CREATE THE DATABASE + SECURITY RULES
    - Firebase: Build > Firestore Database > Create database. Pick a location near you
@@ -24,11 +27,12 @@ REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
      from this folder, and click Publish.
 
 5. PUT IT ONLINE
-   - Go to app.netlify.com and drag this whole rep-quest folder onto it
-     (on an existing site: Deploys tab > drag the folder into the box).
+   - Already done: the app is live on GitHub Pages at https://adizitesting.github.io/rep-quest/
+     (repo github.com/adizitesting/rep-quest, Settings > Pages > Deploy from branch main, / root).
+   - Changes pushed to the main branch go live in a minute or two.
 
 6. MAKE YOURSELF THE COACH
-   - Open your Netlify address in Safari on your iPhone, then Share > Add to Home Screen.
+   - Open https://adizitesting.github.io/rep-quest/ in Safari on your iPhone, then Share > Add to Home Screen.
    - Open the app, pick your gamer tag, scroll to Account and tap Copy next to Player ID.
    - Firebase: Firestore Database > Data > Start collection.
        Collection ID: coaches
@@ -37,5 +41,5 @@ REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
    - Close and reopen the app. The Coach tab appears.
 
 7. INVITE YOUR SQUAD
-   - Send them the Netlify address. They add it to their Home Screen and pick a gamer tag.
-   - Tell them to tap "Save my progress" under Account so they don't lose their level on a new phone.
+   - Send them https://adizitesting.github.io/rep-quest/ They add it to their Home Screen and pick a gamer tag.
+   - Tell them to tap "Continue with Google" (or "Save with email") under Account so they don't lose their level on a new phone.
