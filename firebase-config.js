@@ -4,10 +4,10 @@
 // These values are safe to publish: they identify your project, and the security rules
 // in firestore.rules decide who can read and write.
 window.REPQUEST_FIREBASE = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  storageBucket: "PASTE_PROJECT_ID.appspot.com",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyD2XjIE75eEIBh4PR1ymfDFJImG32PyQkw",
+  authDomain: "rep-quest-1fcb9.firebaseapp.com",
+  projectId: "rep-quest-1fcb9",
+  storageBucket: "rep-quest-1fcb9.firebasestorage.app",
+  messagingSenderId: "104079886868",
+  appId: "1:104079886868:web:578536ead8ad323f4e7501"
 };
