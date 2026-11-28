@@ -412,12 +412,12 @@ function saveMe(){
   const snapshot = JSON.parse(JSON.stringify(S.me));
   if (S.mode !== "live") { saveLocal(snapshot); return Promise.resolve(true); }
   if (S.backend === "firebase") {                       // Firestore queues writes offline and keeps them in order itself
-    S.db.doc("players/" + S.uid).set(snapshot).catch(e => toast(e && e.code === "permission-denied" ? "The squad server refused that save. Check the Firebase rules setup." : "Couldn't sync. It will retry when you're online."));
+    S.db.doc("players/" + S.uid).set(snapshot).catch(e => toast(e && e.code === "permission-denied" ? "The leaderboard server refused that save. Check the Firebase rules setup." : "Couldn't sync. It will retry when you're online."));
     return Promise.resolve(true);
   }
   writing = writing.then(() => S.db.doc("players/" + S.uid).set(snapshot)).then(() => true, e => {
-    if (S.backend === "firebase") { toast(e && e.code === "permission-denied" ? "The squad server refused that save. Check the Firebase rules setup." : "Saved on this phone. It will sync when you're back online."); return false; }
-    if (e && e.code === "invalid_argument") { goLocal("Your account can view this game but can't save to the squad. Your progress is kept on this device. Ask the coach for Contributor access to join the leaderboard."); saveLocal(snapshot); return true; }
+    if (S.backend === "firebase") { toast(e && e.code === "permission-denied" ? "The leaderboard server refused that save. Check the Firebase rules setup." : "Saved on this phone. It will sync when you're back online."); return false; }
+    if (e && e.code === "invalid_argument") { goLocal("Your account can view this game but can't save to the leaderboard. Your progress is kept on this device. Ask the coach for Contributor access to join the leaderboard."); saveLocal(snapshot); return true; }
     if (e && e.code === "quota_exceeded") { toast("The game's storage is full. Ask the coach to clear old data."); return false; }
     toast("Couldn't save. Check your connection and try again."); return false;
   });
@@ -437,7 +437,7 @@ function toast(msg, lvl = false){
 const IC = {
   home:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>`,
   history:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
-  squad:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21V11M12 21V5M17 21v-7"/></svg>`,
+  board:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21V11M12 21V5M17 21v-7"/></svg>`,
   coach:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/></svg>`,
 };
 
@@ -449,13 +449,13 @@ function render(){
   const b = document.getElementById("banner");
   b.replaceChildren();
   if (S.mode === "local" && S.bannerMsg) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, S.bannerMsg));
-  else if (S.stale) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, "Can't reach the squad right now. What you see may be out of date."));
+  else if (S.stale) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, "Can't reach the leaderboard right now. What you see may be out of date."));
   const v = document.getElementById("view");
-  v.replaceChildren(...({home: viewHome, history: viewHistory, squad: viewSquad, coach: viewCoach}[S.tab] || viewHome)(st));
+  v.replaceChildren(...({home: viewHome, history: viewHistory, board: viewBoard, coach: viewCoach}[S.tab] || viewHome)(st));
   renderSheet();
 }
 function renderTabs(){
-  const tabs = [["home","Train"],["history","History"],["squad","Squad"]];
+  const tabs = [["home","Train"],["history","History"],["board","Leaderboard"]];
   if (S.isOwner && S.mode === "live") tabs.push(["coach","Coach"]);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = "home";
   document.getElementById("tabs").replaceChildren(...tabs.map(([id, label]) =>
@@ -545,9 +545,9 @@ function board(){
     return {uid, p, st, badges, rank: S.ranks[uid]?.title || autoRank(st.level), custom: !!S.ranks[uid]?.title}; })
     .sort((a, b) => b.st.xp - a.st.xp);
 }
-function viewSquad(){
-  if (S.mode === "local") return [h("div", {class: "card empty"}, h("b", {}, "Squad mode is off"), "This copy isn't connected to the squad server yet, so progress stays on this phone.")];
-  if (S.mode === "loading") return [h("div", {class: "card empty"}, h("b", {}, "Loading the squad…"))];
+function viewBoard(){
+  if (S.mode === "local") return [h("div", {class: "card empty"}, h("b", {}, "Leaderboard is offline"), "This copy isn't connected to the leaderboard server yet, so progress stays on this phone.")];
+  if (S.mode === "loading") return [h("div", {class: "card empty"}, h("b", {}, "Loading the leaderboard…"))];
   const rows = board();
   if (!rows.length) return [h("div", {class: "card empty"}, h("b", {}, "Nobody on the board yet"), "Log a workout and you'll be the first name here.")];
   const lb = h("section", {class: "card"}, h("h2", {}, "Leaderboard"),
@@ -559,14 +559,7 @@ function viewSquad(){
         h("div", {class: "lbmeta"}, `LV ${r.st.level} · ${r.rank}${r.st.streak ? ` · ${r.st.streak}d streak` : ""}`),
         r.badges.length ? h("div", {class: "badges"}, ...r.badges.map(x => h("span", {class: "badge"}, x))) : null),
       h("div", {class: "lbxp"}, r.st.xp.toLocaleString(), h("div", {class: "lbmeta"}, "XP"))))));
-  const recent = S.awards.slice().sort((a, b) => b.at - a.at).slice(0, 8);
-  const feed = recent.length ? h("section", {class: "card feed"}, h("h2", {}, "Coach shout-outs"),
-    ...recent.map(a => h("div", {class: "row"}, h("div", {class: "grow"},
-      h("b", {}, displayName(a.to, S.players[a.to])), " ",
-      h("span", {class: a.xp < 0 ? "xpminus" : "xpplus"}, a.xp ? `${a.xp > 0 ? "+" : ""}${a.xp} XP` : ""),
-      a.badge ? h("span", {class: "badge", style: "margin-left:6px"}, a.badge) : null,
-      a.note ? h("div", {class: "note"}, a.note) : null)))) : null;
-  return [lb, feed];
+  return [lb];
 }
 
 // ---------- coach panel (owner only) ----------
@@ -574,7 +567,7 @@ const C = {to: null, xp: 50, note: "", badge: "", rank: "", msg: "", err: "", bu
 function viewCoach(){
   if (!S.isOwner) return [];
   const rows = board();
-  if (!rows.length) return [h("div", {class: "card empty"}, h("b", {}, "No players yet"), "Share this page with your squad. Players appear here after they open it and log their first workout.")];
+  if (!rows.length) return [h("div", {class: "card empty"}, h("b", {}, "No players yet"), "Share this page with your players. Players appear here after they open it and log their first workout.")];
   if (!C.to || !S.players[C.to]) C.to = rows[0].uid;
   const target = rows.find(r => r.uid === C.to);
   const sel = h("select", {id: "coach-player", onchange: e => { C.to = e.target.value; C.msg = C.err = ""; C.rank = S.ranks[C.to]?.title || ""; render(); }},
@@ -791,7 +784,7 @@ function renderSheet(){
       h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
   } else if (s.kind === "name") {
     const input = h("input", {id: "tag-in", type: "text", maxlength: "20", value: S.me.tag || "", placeholder: "e.g. Squat King"});
-    body = [h("h2", {style: "margin:0"}, "Gamer tag"), h("p", {class: "sub"}, "This is the name your squad sees on the leaderboard."), input,
+    body = [h("h2", {style: "margin:0"}, "Gamer tag"), h("p", {class: "sub"}, "This is the name everyone sees on the leaderboard."), input,
       h("p", {class: "err", id: "tag-err"}),
       h("button", {class: "big", onclick: async () => { const v = input.value.trim(); if (v.length > 20) { document.getElementById("tag-err").textContent = "20 characters max."; return; } S.me.tag = v; closeSheet(); if (await saveMe()) toast("Gamer tag saved"); }}, "SAVE"),
       h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
@@ -844,7 +837,7 @@ function startLive(db, uid){
       else {
         const local = S.backend === "firebase" ? loadLocal() : null;      // bring solo progress into the squad
         S.me = fix(local ? {tag: local.tag || "", color: local.color || COLORS[0], skin: local.skin || SKINS[1], gear: local.gear || [], log: local.log || [], joined: local.joined || Date.now()} : blankPlayer());
-        if (local && local.log && local.log.length) saveMe().then(ok => ok && toast("Your solo progress joined the squad"));
+        if (local && local.log && local.log.length) saveMe().then(ok => ok && toast("Your progress joined the leaderboard"));
       }
       S.mode = "live";
       if (S.backend === "firebase" && !S.me.tag && !S.sheet) setTimeout(() => !S.sheet && openSheet({kind: "name"}), 400);
@@ -857,8 +850,8 @@ function startLive(db, uid){
     clearTimeout(timer); S.stale = true;
     const c = e && e.code || "";
     const why = c.includes("permission-denied") ? "The database refused access. In Firebase, open Firestore Database → Rules, paste the Rep Quest rules and tap Publish."
-      : (c.includes("not-found") || c.includes("failed-precondition")) ? "The squad database doesn't exist yet. In Firebase, open Firestore Database → Create database (production mode)."
-      : "Can't reach the squad right now. Progress is saved on this device for now.";
+      : (c.includes("not-found") || c.includes("failed-precondition")) ? "The leaderboard database doesn't exist yet. In Firebase, open Firestore Database → Create database (production mode)."
+      : "Can't reach the leaderboard right now. Progress is saved on this device for now.";
     if (S.mode === "loading") startLocal(why + (c ? " [" + c + "]" : "")); else render();
   });
   db.collection("awards").onSnapshot(snap => { S.awards = snap.docs.filter(d => d.exists).map(d => ({id: d.id, ...d.data()})); render(); resolveNames(); }, () => {});
@@ -881,10 +874,10 @@ async function bootFirebase(){
   } catch (e) {
     S.backend = null;
     const c = e && e.code || "";
-    startLocal((c.includes("operation-not-allowed") || c.includes("admin-restricted-operation")) ? "Squad setup isn't finished: turn on Anonymous sign-in in Firebase (Authentication → Sign-in method)."
-      : c.includes("network") ? "You're offline, so this session is solo. Squad sync comes back when you reopen the app online."
+    startLocal((c.includes("operation-not-allowed") || c.includes("admin-restricted-operation")) ? "Leaderboard setup isn't finished: turn on Anonymous sign-in in Firebase (Authentication → Sign-in method)."
+      : c.includes("network") ? "You're offline, so this session is solo. The leaderboard comes back when you reopen the app online."
       : c.includes("api-key") ? "The Firebase settings in firebase-config.js don't match your project."
-      : "Couldn't reach the squad server, so this session is solo for now." + (c ? " [" + c + "]" : " [" + String(e && e.message || e).slice(0, 80) + "]"));
+      : "Couldn't reach the leaderboard server, so this session is solo for now." + (c ? " [" + c + "]" : " [" + String(e && e.message || e).slice(0, 80) + "]"));
   }
 }
 async function boot(){
@@ -894,7 +887,7 @@ async function boot(){
   const [db, user] = await Promise.all([cl.use("db"), cl.use("user")]);
   S.user = user;
   const uid = user ? await user.id() : null;
-  if (!db || !uid) return startLocal("You're playing solo: progress is saved on this device only. Sign in to Claude and open the shared link to join the squad.");
+  if (!db || !uid) return startLocal("You're playing solo: progress is saved on this device only. Sign in to Claude and open the shared link to join the leaderboard.");
   S.isOwner = !!(await user.isOwner());
   startLive(db, uid);
 }

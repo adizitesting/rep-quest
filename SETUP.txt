@@ -1,4 +1,4 @@
-REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
+REP QUEST: LEADERBOARD SETUP (free, about 15 minutes, easiest on your MacBook)
 
 1. MAKE THE FIREBASE PROJECT
    - Go to console.firebase.google.com and sign in with a Google account.
@@ -41,6 +41,6 @@ REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
        ("head" makes you head coach: you can make other players coaches from the Coach tab.)
    - Close and reopen the app. The Coach tab appears.
 
-7. INVITE YOUR SQUAD
+7. INVITE YOUR PLAYERS
    - Send them https://adizitesting.github.io/rep-quest/ They add it to their Home Screen and pick a gamer tag.
    - Tell them to tap "Continue with Google" (or "Save with email") under Account so they don't lose their level on a new phone.
