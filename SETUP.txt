@@ -1,0 +1,41 @@
+REP QUEST: SQUAD SETUP (free, about 15 minutes, easiest on your MacBook)
+
+1. MAKE THE FIREBASE PROJECT
+   - Go to console.firebase.google.com and sign in with a Google account.
+   - Create a project called "rep-quest". You can turn Google Analytics off.
+   - On the project home, click the web icon </> to add a web app. Name it "Rep Quest".
+     Skip Firebase Hosting (you're using Netlify).
+   - Firebase shows a block called firebaseConfig. Keep that page open.
+
+2. PASTE YOUR SETTINGS
+   - Open firebase-config.js in this folder with TextEdit.
+   - Replace each PASTE_... value with the matching value from firebaseConfig
+     (apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId). Keep the quotes.
+   - Save.
+
+3. TURN ON SIGN-IN
+   - Firebase: Build > Authentication > Get started > Sign-in method.
+   - Enable "Anonymous". Enable "Email/Password" (plain email/password, not the email link option).
+
+4. CREATE THE DATABASE + SECURITY RULES
+   - Firebase: Build > Firestore Database > Create database. Pick a location near you
+     (for example us-east1) and start in production mode.
+   - Open the Rules tab, delete everything there, paste ALL of firestore.rules
+     from this folder, and click Publish.
+
+5. PUT IT ONLINE
+   - Go to app.netlify.com and drag this whole rep-quest folder onto it
+     (on an existing site: Deploys tab > drag the folder into the box).
+
+6. MAKE YOURSELF THE COACH
+   - Open your Netlify address in Safari on your iPhone, then Share > Add to Home Screen.
+   - Open the app, pick your gamer tag, scroll to Account and tap Copy next to Player ID.
+   - Firebase: Firestore Database > Data > Start collection.
+       Collection ID: coaches
+       Document ID: paste your Player ID
+       Add a field: role (string) = coach > Save.
+   - Close and reopen the app. The Coach tab appears.
+
+7. INVITE YOUR SQUAD
+   - Send them the Netlify address. They add it to their Home Screen and pick a gamer tag.
+   - Tell them to tap "Save my progress" under Account so they don't lose their level on a new phone.

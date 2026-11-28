@@ -1,0 +1,50 @@
+rules_version = '2';
+// Rep Quest security rules. Paste all of this into Firestore -> Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isCoach() {
+      return signedIn() && exists(/databases/$(database)/documents/coaches/$(request.auth.uid));
+    }
+
+    // Each player owns their own profile + workout log. Everyone in the squad can read them.
+    match /players/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['tag', 'color', 'skin', 'gear', 'log', 'joined'])
+        && request.resource.data.get('tag', '') is string
+        && request.resource.data.get('tag', '').size() <= 20
+        && request.resource.data.get('log', []) is list
+        && request.resource.data.get('log', []).size() <= 400;
+      allow delete: if isCoach();
+    }
+
+    // Only the coach gives or removes XP awards and badges.
+    match /awards/{id} {
+      allow read: if signedIn();
+      allow create: if isCoach()
+        && request.resource.data.keys().hasOnly(['to', 'xp', 'note', 'badge', 'at'])
+        && request.resource.data.to is string
+        && request.resource.data.xp is int
+        && request.resource.data.xp >= -1000 && request.resource.data.xp <= 5000
+        && request.resource.data.note is string && request.resource.data.note.size() <= 80
+        && request.resource.data.badge is string && request.resource.data.badge.size() <= 24;
+      allow delete: if isCoach();
+    }
+
+    // Only the coach sets custom rank titles.
+    match /ranks/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isCoach()
+        && request.resource.data.keys().hasOnly(['title'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 24;
+      allow delete: if isCoach();
+    }
+
+    // Coach list: you add yourself here by hand in the Firebase console. The app can't change it.
+    match /coaches/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}

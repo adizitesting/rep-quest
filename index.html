@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rep Quest</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Rep Quest">
+<meta name="theme-color" content="#eef2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1324" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font-size:14px;font-family:system-ui,sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+</style>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* LAYOUT: one-screen phone app — scrolling content over a fixed bottom tab bar; sheets slide up for logging */
+:root{
+  --bg:#eef2f7; --surface:#ffffff; --surface2:#e3e9f2; --ink:#16203a; --muted:#5b6780;
+  --line:#cfd8e6; --accent:#2f6bff; --accent-ink:#ffffff; --xp:#ffb400; --xp-ink:#3a2700;
+  --good:#1f9d57; --bad:#d6334a; --flame:#ff6a1a;
+  --display:"Bungee","Arial Black",Impact,sans-serif;
+  --body:"Rubik",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:18px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1324; --surface:#172038; --surface2:#1f2a46; --ink:#eef2ff; --muted:#9aa6c4;
+  --line:#2c3a5e; --accent:#5b8cff; --accent-ink:#0b1020; --xp:#ffc23d; --xp-ink:#2e1f00;
+  --good:#3ccf7f; --bad:#ff6378; --flame:#ff8a3d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1324; --surface:#172038; --surface2:#1f2a46; --ink:#eef2ff; --muted:#9aa6c4;
+  --line:#2c3a5e; --accent:#5b8cff; --accent-ink:#0b1020; --xp:#ffc23d; --xp-ink:#2e1f00;
+  --good:#3ccf7f; --bad:#ff6378; --flame:#ff8a3d; color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.app{max-width:560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px calc(110px + env(safe-area-inset-bottom,0px))}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.brand{font-family:var(--display);font-size:26px;letter-spacing:.5px;line-height:1}
+.brand span{color:var(--accent)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--surface);border:2px solid var(--line);font-weight:700;font-size:14px;white-space:nowrap}
+.flame{color:var(--flame)}
+.card{background:var(--surface);border:2px solid var(--line);border-radius:var(--r);padding:16px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.hero{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center}
+.hero svg{width:150px;height:272px;display:block}
+.lvl{font-family:var(--display);font-size:40px;line-height:1}
+.lvl small{font-family:var(--body);font-weight:700;font-size:14px;color:var(--muted);display:block;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+.rank{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:800;font-size:13px;letter-spacing:.05em;text-transform:uppercase}
+.rank.custom{background:var(--xp);color:var(--xp-ink)}
+.bar{height:16px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:10px;border:2px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--xp);border-radius:999px;transition:width .5s}
+.barlabel{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;font-size:13px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.big{width:100%;padding:18px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font-family:var(--display);font-size:22px;letter-spacing:.5px;box-shadow:0 5px 0 color-mix(in srgb,var(--accent) 60%,#000)}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 color-mix(in srgb,var(--accent) 60%,#000)}
+h2{font-family:var(--display);font-size:18px;font-weight:400;margin:0 0 10px;letter-spacing:.3px}
+.sub{color:var(--muted);font-size:14px;margin:0}
+.quest{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.quest:first-of-type{border-top:0}
+.box{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;font-weight:800}
+.quest.done .box{background:var(--good);border-color:var(--good);color:#fff}
+.quest.done .qname{text-decoration:line-through;color:var(--muted)}
+.qprog{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.qxp{font-weight:800;color:var(--xp-ink);background:var(--xp);border-radius:8px;padding:2px 8px;font-size:13px}
+.gear{display:flex;flex-wrap:wrap;gap:8px}
+.gear button{padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--surface2);font-weight:700;font-size:14px;min-height:44px}
+.gear button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+.gear button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .grow{flex:1}
+.row b{font-weight:700}
+.xpplus{font-weight:800;color:var(--good);font-variant-numeric:tabular-nums;white-space:nowrap}
+.xpminus{font-weight:800;color:var(--bad);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mini{border:2px solid var(--line);background:var(--surface2);border-radius:10px;padding:6px 10px;font-weight:700;font-size:13px;min-height:36px}
+.mini.danger{color:var(--bad)}
+.day{font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+.lb{display:grid;grid-template-columns:34px 40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.lb:first-child{border-top:0}
+.pos{font-family:var(--display);font-size:20px;text-align:center;color:var(--muted)}
+.lb.me{background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:12px}
+.lb svg{width:40px;height:72px;display:block}
+.lbname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbmeta{font-size:13px;color:var(--muted)}
+.lbxp{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.badge{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:6px;background:var(--surface2);border:1px solid var(--line)}
+.feed .row{align-items:flex-start}
+.note{font-size:14px;color:var(--muted)}
+.banner{padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--xp) 25%,var(--surface));border:2px solid var(--xp);font-size:14px}
+.empty{text-align:center;padding:22px 8px;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+label.f{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:14px}
+input[type=text],input[type=number],select{width:100%;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--surface2);min-height:48px;font-size:16px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.presets button{flex:1 1 auto;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--surface2);font-weight:800;min-height:44px}
+.presets button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+.err{color:var(--bad);font-size:14px;font-weight:700;min-height:1.2em;margin:0}
+.ok{color:var(--good);font-size:14px;font-weight:700}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:2px solid var(--line);padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+nav.tabs .in{max-width:560px;margin:0 auto;display:flex;gap:6px}
+nav.tabs button{flex:1;border:0;background:none;padding:8px 4px;border-radius:12px;font-weight:700;font-size:13px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button[aria-selected="true"]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.scrim{position:fixed;inset:0;background:rgba(5,10,25,.5);z-index:30}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--surface);border-radius:24px 24px 0 0;border-top:2px solid var(--line);max-height:88vh;overflow:auto;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));animation:up .22s ease-out}
+.sheet .in{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+.exgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.exgrid button{padding:12px 6px;border-radius:14px;border:2px solid var(--line);background:var(--surface2);font-weight:700;font-size:14px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.exgrid button small{font-weight:500;color:var(--muted);font-size:11px}
+.exgrid button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+.amt{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;align-items:center}
+.amt button{height:56px;border-radius:14px;border:2px solid var(--line);background:var(--surface2);font-size:26px;font-weight:800}
+.amt input{text-align:center;font-family:var(--display);font-size:28px;height:56px}
+.preview{text-align:center;font-weight:800;font-size:18px}
+.preview span{color:var(--xp-ink);background:var(--xp);border-radius:10px;padding:2px 10px}
+.toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:40;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px);text-align:center}
+.toast.lvlup{background:var(--xp);color:var(--xp-ink);font-family:var(--display);font-weight:400;font-size:20px;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--surface2);border-radius:14px;padding:12px}
+.stat b{display:block;font-family:var(--display);font-size:24px;font-weight:400;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand">REP<span>QUEST</span></div>
+    <div class="chip" id="streakChip" aria-live="polite"><span class="flame">●</span> 0 day streak</div>
+  </header>
+  <div id="banner"></div>
+  <main id="view" class="stack" aria-live="polite"></main>
+</div>
+<nav class="tabs" aria-label="Sections"><div class="in" role="tablist" id="tabs"></div></nav>
+<div id="layer"></div>
+
+<script>
+(() => {
+"use strict";
+// ---------- game data ----------
+const EX = [
+  {id:"pushups", name:"Push-ups", unit:"reps", per:1,   step:5,  min:1,   max:2000, def:20},
+  {id:"squats",  name:"Squats",   unit:"reps", per:1,   step:5,  min:1,   max:2000, def:25},
+  {id:"situps",  name:"Sit-ups",  unit:"reps", per:1,   step:5,  min:1,   max:2000, def:20},
+  {id:"burpees", name:"Burpees",  unit:"reps", per:3,   step:5,  min:1,   max:1000, def:10},
+  {id:"jacks",   name:"Jumping jacks", unit:"reps", per:0.5, step:10, min:1, max:3000, def:50},
+  {id:"plank",   name:"Plank",    unit:"min",  per:10,  step:1,  min:1,   max:60,   def:2},
+  {id:"run",     name:"Run",      unit:"miles",per:50,  step:0.5,min:0.1, max:100,  def:2},
+  {id:"walk",    name:"Walk",     unit:"min",  per:2,   step:5,  min:1,   max:600,  def:20},
+  {id:"bike",    name:"Bike",     unit:"min",  per:3,   step:5,  min:1,   max:600,  def:30},
+  {id:"lift",    name:"Weights",  unit:"min",  per:4,   step:5,  min:1,   max:300,  def:45},
+  {id:"yoga",    name:"Stretch",  unit:"min",  per:2,   step:5,  min:1,   max:300,  def:15},
+  {id:"sport",   name:"Sports",   unit:"min",  per:3,   step:5,  min:1,   max:600,  def:60},
+];
+const EXM = Object.fromEntries(EX.map(e => [e.id, e]));
+const QPOOL = [["pushups",20],["squats",30],["situps",25],["burpees",10],["jacks",50],["plank",2],["walk",15],["run",1],["bike",20],["yoga",10]];
+const QUEST_XP = 30;
+const GEAR = [
+  {id:"band",  name:"Headband", lvl:2},
+  {id:"cap",   name:"Cap",      lvl:4},
+  {id:"cape",  name:"Cape",     lvl:6},
+  {id:"specs", name:"Specs",    lvl:8},
+  {id:"crown", name:"Crown",    lvl:10},
+];
+const COLORS = ["#5b8cff","#ff6a6a","#3ccf7f","#ffb400","#b07cff","#ff8fc7"];
+const AUTO_RANKS = [[40,"Godlike"],[30,"Mythic"],[25,"Titan"],[20,"Legend"],[15,"Beast"],[10,"Athlete"],[6,"Grinder"],[3,"Mover"],[1,"Rookie"]];
+const RANK_PRESETS = ["Rookie","Grinder","Beast","Legend","Coach's Pick","Captain"];
+const BADGE_PRESETS = ["MVP","Iron Will","Early Bird","Most Improved","Comeback"];
+
+const cumXP = L => 50*L*(L-1);                     // XP needed to reach level L
+const levelOf = xp => { let L = 1; while (cumXP(L+1) <= xp) L++; return L; };
+const autoRank = L => AUTO_RANKS.find(([m]) => L >= m)[1];
+const shortNum = n => n >= 10000 ? (Math.floor(n / 100) / 10).toString().replace(/\.0$/, "") + "K" : n.toLocaleString();
+const dayKey = (d = new Date()) => { const z = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`; };
+const prevDay = k => { const [y,m,d] = k.split("-").map(Number); return dayKey(new Date(y, m-1, d-1)); };
+function questsFor(k){
+  let h = 2166136261; for (const c of k) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const pool = QPOOL.slice(), out = [];
+  for (let i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; out.push(pool.splice(h % pool.length, 1)[0]); }
+  return out.map(([ex, amt]) => ({ex, amt}));
+}
+const fmtAmt = (ex, a) => { const e = EXM[ex]; return e.unit === "reps" ? `${a} ${e.name.toLowerCase()}` : e.unit === "min" ? `${a} min ${e.name.toLowerCase()}` : `${a} mi ${e.name.toLowerCase()}`; };
+const xpFor = (ex, a) => Math.max(1, Math.round(EXM[ex].per * a));
+
+// derive everything from a player's log + awards
+function stats(p, awardsFor){
+  const log = Array.isArray(p?.log) ? p.log : [];
+  const byDay = {};
+  let workXP = 0;
+  for (const w of log) { if (!EXM[w.ex]) continue; workXP += w.xp|0; (byDay[w.day] ||= {})[w.ex] = ((byDay[w.day] ||= {})[w.ex] || 0) + Number(w.amt); }
+  let questXP = 0;
+  for (const k of Object.keys(byDay)) for (const q of questsFor(k)) if ((byDay[k][q.ex] || 0) >= q.amt) questXP += QUEST_XP;
+  const awardXP = awardsFor.reduce((s, a) => s + (a.xp|0), 0);
+  const xp = Math.max(0, workXP + questXP + awardXP);
+  let streak = 0, k = dayKey();
+  if (!byDay[k]) k = prevDay(k);
+  while (byDay[k]) { streak++; k = prevDay(k); }
+  return {xp, level: levelOf(xp), streak, byDay, workXP, questXP, awardXP, workouts: log.length};
+}
+
+// ---------- tiny DOM helper (text only, never markup from data) ----------
+function h(tag, attrs = {}, ...kids){
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "html") el.innerHTML = v;           // only for our own static SVG
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return el;
+}
+
+// ---------- character: realistic athlete, buffs up with level ----------
+// Realistic-ish athlete whose build scales with level. Returns an SVG string (no external data in markup).
+const SKINS = ["#f6d3b8","#e8b48f","#c98b62","#9a6543","#6b4430"];
+let __athId = 0;
+function athlete({level = 1, gear = [], color = "#2f6bff", skin = SKINS[1]} = {}){
+  const id = "a" + (++__athId);
+  const has = g => gear.includes(g);
+  const t = Math.min(1, Math.max(0, (level - 1) / 19));       // LV1 -> 0, LV20+ -> 1
+  const k = Math.pow(t, 0.8);
+  const x = Math.min(1, Math.max(0, (level - 20) / 20));      // EXTREME tier: LV20 -> 0, LV40+ -> 1
+  const K = k + 0.95 * Math.pow(x, 0.85);                     // size keeps growing past LV20
+  const X = 100;
+  const mix = (a, b, f) => { const p = s => [1,3,5].map(i => parseInt(s.slice(i, i+2), 16)); const A = p(a), B = p(b);
+    return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * f).toString(16).padStart(2, "0")).join(""); };
+  const sk = skin, sh1 = mix(skin, "#3a1d12", 0.22), sh2 = mix(skin, "#2a120a", 0.42), hi = mix(skin, "#ffffff", 0.22);
+  const lip = mix(skin, "#9b3b3b", 0.35), hair = "#2b1d14", ink = mix(skin, "#1a0d08", 0.6);
+  // smooth closed path through points (Catmull-Rom -> cubic Bezier)
+  const smooth = (pts, closed = true) => {
+    const n = pts.length, P = i => pts[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))];
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+      d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d + (closed ? "Z" : "");
+  };
+  const mirror = pts => pts.map(([x, y]) => [2 * X - x, y]);
+  // ---- proportions ----
+  const sh = 27 + 31 * K;            // half width at deltoids
+  const lat = 21 + 19 * K;           // half width just under armpit
+  const waist = 18 + 4 * K, hip = 21 + 5 * K;
+  const neck = 6.5 + 5.5 * K, trap = 4 + 9 * K + 6 * x;
+  const del = 7 + 9 * K;             // deltoid radius
+  const bi = 5 + 9 * K, fore = 4.5 + 5.5 * K;
+  const thigh = 11 + 12 * K, calf = 6.5 + 8 * K;
+  const op = (a, b) => Math.max(0, Math.min(1, a + b)).toFixed(2);
+
+  let s = `<svg viewBox="0 -22 200 376" overflow="visible" role="img" aria-label="Athlete at level ${level}"><defs>
+    <linearGradient id="${id}g" x1="0" x2="1"><stop offset="0" stop-color="${sh1}"/><stop offset=".35" stop-color="${sk}"/><stop offset=".55" stop-color="${hi}"/><stop offset="1" stop-color="${sh1}"/></linearGradient>
+    <radialGradient id="${id}h" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="${hi}"/><stop offset=".6" stop-color="${sk}"/><stop offset="1" stop-color="${sh1}"/></radialGradient>
+    <linearGradient id="${id}s" x1="0" x2="1"><stop offset="0" stop-color="${mix(color, "#000000", 0.3)}"/><stop offset=".5" stop-color="${color}"/><stop offset="1" stop-color="${mix(color, "#000000", 0.3)}"/></linearGradient>
+    <radialGradient id="${id}au" cx=".5" cy=".42" r=".55"><stop offset="0" stop-color="#ffd84a" stop-opacity=".75"/><stop offset=".55" stop-color="#ffb400" stop-opacity=".28"/><stop offset="1" stop-color="#ffb400" stop-opacity="0"/></radialGradient>
+  </defs>`;
+  if (x > 0.05) s += `<ellipse cx="${X}" cy="168" rx="${96 + 14 * x}" ry="${178 + 8 * x}" fill="url(#${id}au)" opacity="${op(-.1, 1.1 * x)}"/>`;  // power aura
+  s += `<ellipse cx="${X}" cy="347" rx="${40 + 14 * K}" ry="6" fill="#000" opacity=".18"/>`;
+  if (has("cape")) s += `<path d="M${X - sh + 6},92 C${X - sh - 14},180 ${X - sh - 22},270 ${X - sh - 18},318 L${X + sh + 18},318 C${X + sh + 22},270 ${X + sh + 14},180 ${X + sh - 6},92 Z" fill="#c8243a" stroke="${mix("#c8243a", "#000000", .4)}" stroke-width="1.5"/>`;
+
+  // ---- legs ----
+  const leg = side => {
+    const c = x => X + side * x;
+    const pts = [[c(2), 212], [c(3 + thigh * 0.3), 250], [c(5 + thigh * 0.1), 262], [c(4 + calf * 0.4), 290], [c(6), 334], [c(13), 336],
+                 [c(14 + calf * 0.7), 310], [c(13 + calf), 286], [c(15 + calf * 0.6), 266], [c(13 + thigh * 0.9), 246], [c(hip + 2 + thigh * 0.15), 214]];
+    return side < 0 ? pts : pts.reverse();
+  };
+  for (const side of [-1, 1]) {
+    s += `<path d="${smooth(leg(side))}" fill="url(#${id}g)" stroke="${sh2}" stroke-width="1"/>`;
+    s += `<path d="M${X + side * (8 + thigh * .3)},262 q${side * 4},6 ${side * 9},0" fill="none" stroke="${sh2}" stroke-width="1.2" opacity="${op(.25, .35 * k)}"/>`;  // knee
+    s += `<path d="M${X + side * (12 + calf * .9)},280 q${side * -2},14 ${side * -4},24" fill="none" stroke="${sh2}" stroke-width="1.2" opacity="${op(.1, .45 * k)}"/>`;  // calf
+    s += `<path d="M${X + side * 2},336 C${X + side * 2},330 ${X + side * 15},328 ${X + side * 20},336 C${X + side * 24},342 ${X + side * 2},346 ${X + side * 2},340 Z" fill="#f4f4f6" stroke="#22252f" stroke-width="1.6"/>`;
+    s += `<path d="M${X + side * 3},339 L${X + side * 20},339" stroke="${color}" stroke-width="2"/>`;
+  }
+  // ---- shorts ----
+  s += `<path d="M${X - hip - 2},190 L${X + hip + 2},190 L${X + hip + 7 + thigh * .2},244 L${X + 2},246 L${X},224 L${X - 2},246 L${X - hip - 7 - thigh * .2},244 Z" fill="url(#${id}s)" stroke="${mix(color, "#000000", .45)}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  s += `<path d="M${X - hip - 2},196 L${X + hip + 2},196" stroke="${mix(color, "#ffffff", .5)}" stroke-width="2" opacity=".6"/>`;
+
+  // ---- arms (behind torso edge) ----
+  const arm = side => {
+    const c = x => X + side * x;
+    const ax = sh - del * .55, ex = sh - del * .1 + 3, wx = sh - del * .3 + 6;
+    const pts = [[c(ax - bi * .5), 102], [c(ax + bi * .1 - 1), 98], [c(ax + bi), 120], [c(ex + bi * .6), 150], [c(ex + 3 + fore * .2), 166],
+                 [c(ex + 3 + fore), 180], [c(wx + 4), 212], [c(wx - 3), 214], [c(wx - 4 - fore * .7), 186], [c(ex - 3 - fore * .3), 166],
+                 [c(ex - 4 - bi * .9), 140], [c(ax - bi * .9), 118]];
+    return {pts: side < 0 ? pts : pts.reverse(), wx, ex, ax};
+  };
+  for (const side of [-1, 1]) {
+    const a = arm(side);
+    s += `<path d="${smooth(a.pts)}" fill="url(#${id}g)" stroke="${sh2}" stroke-width="1"/>`;
+    s += `<path d="M${X + side * (a.ex - bi * .4)},128 q${side * 2},18 ${side * 5},30" fill="none" stroke="${sh2}" stroke-width="1.2" opacity="${op(.05, .5 * k)}"/>`;  // bicep split
+    s += `<path d="M${X + side * (a.ex + 1)},170 q${side * 4},12 ${side * 3},26" fill="none" stroke="${sh2}" stroke-width="1" opacity="${op(.05, .4 * k)}"/>`;  // forearm
+    s += `<ellipse cx="${X + side * (a.wx + .5)}" cy="221" rx="${6 + 1.5 * K}" ry="${9 + 2 * x}" fill="${sk}" stroke="${sh2}" stroke-width="1"/>`;  // hand
+    if (x > 0.05) {                                                                       // EXTREME: veins
+      const vc = mix(skin, "#2f4f8f", .45), vo = op(-.05, .9 * x);
+      s += `<path d="M${X + side * (a.ex - bi * .1)},122 q${side * 3},10 ${side * 1},20 q${side * -2},8 ${side * 2},16" fill="none" stroke="${vc}" stroke-width="1.3" stroke-linecap="round" opacity="${vo}"/>`;
+      s += `<path d="M${X + side * (a.ex + 2)},172 q${side * 3},10 ${side * 1},18 q${side * 3},6 ${side * 4},16 M${X + side * (a.ex + 3)},181 q${side * -4},6 ${side * -3},14" fill="none" stroke="${vc}" stroke-width="1.2" stroke-linecap="round" opacity="${vo}"/>`;
+    }
+    s += `<path d="M${X + side * (a.wx - 3)},224 q${side * 4},3 ${side * 7},0" fill="none" stroke="${sh2}" stroke-width=".9" opacity=".6"/>`;
+  }
+  // ---- torso ----
+  const tor = [[X - neck, 76], [X - neck - trap, 84], [X - sh + del, 89], [X - lat, 110], [X - lat + 3 * k + 1, 134], [X - waist - 1, 162], [X - waist, 176],
+               [X - hip, 194], [X + hip, 194], [X + waist, 176], [X + waist + 1, 162], [X + lat - 3 * k - 1, 134], [X + lat, 110], [X + sh - del, 89], [X + neck + trap, 84], [X + neck, 76]];
+  s += `<path d="${smooth(tor)}" fill="url(#${id}g)" stroke="${sh2}" stroke-width="1"/>`;
+  // deltoids
+  for (const side of [-1, 1]) {
+    const cx = X + side * (sh - del * .95);
+    s += `<path d="M${cx - side * del * .85},${93} C${cx - side * del * .3},${84} ${cx + side * del * 1.05},${85} ${cx + side * del * 1.0},${100} C${cx + side * del * .95},${110} ${cx + side * del * .4},${114 + del * .3} ${cx - side * del * .25},${110} C${cx - side * del * .6},${104} ${cx - side * del * .9},${98} ${cx - side * del * .85},${93} Z" fill="url(#${id}g)"/>`;
+    s += `<path d="M${cx + side * del * 1.0},${100} C${cx + side * del * .95},${110} ${cx + side * del * .4},${114 + del * .3} ${cx - side * del * .25},${110}" fill="none" stroke="${sh2}" stroke-width="1.2" opacity="${op(.15, .45 * k)}"/>`;
+    s += `<path d="M${cx - side * del * .3},${85.5} C${cx + side * del * .4},${84} ${cx + side * del * 1.05},${88} ${cx + side * del * 1.0},${100}" fill="none" stroke="${sh2}" stroke-width="1"/>`;
+  }
+  // chest / ribs / abs definition
+  for (const side of [-1, 1]) {
+    s += `<path d="M${X + side * 2},${105} C${X + side * 4},${120 + 6 * k} ${X + side * (lat - 8)},${122 + 6 * k} ${X + side * (sh - del * 1.3)},${100}" fill="none" stroke="${sh2}" stroke-width="${1 + 1.2 * k}" opacity="${op(.18, .55 * k)}"/>`;
+    s += `<path d="M${X + side * 3},${117 + 6 * k} C${X + side * 10},${123 + 6 * k} ${X + side * (lat - 10)},${122 + 6 * k} ${X + side * (lat - 6)},${114 + 4 * k}" fill="none" stroke="${sh2}" stroke-width="3" opacity="${op(0, .25 * k)}"/>`;  // pec shadow
+    s += `<path d="M${X + side * neck},${82} L${X + side * (sh - del * 1.1)},${88}" stroke="${sh2}" stroke-width="1.2" opacity="${op(.45, -.35 * k)}"/>`; // clavicle
+    for (let i = 0; i < 4; i++) {
+      const y = 118 + i * 9;
+      s += `<path d="M${X + side * 5},${y} q${side * 8},-3 ${side * (lat - 9 - i * 2)},4" fill="none" stroke="${sh2}" stroke-width="1" opacity="${op(.4, -.6 * k)}"/>`;
+    }
+    for (const y of [134, 150, 165]) s += `<path d="M${X + side * 2},${y + 2 * k} q${side * 6},${-2} ${side * (8 + 3 * k)},1" fill="none" stroke="${sh2}" stroke-width="${1 + k}" opacity="${op(-.15, .8 * k)}"/>`;
+    s += `<path d="M${X + side * (waist - 2)},166 C${X + side * (waist - 6)},180 ${X + side * 10},188 ${X + side * 4},194" fill="none" stroke="${sh2}" stroke-width="1.2" opacity="${op(-.1, .6 * k)}"/>`;  // adonis
+    s += `<path d="M${X + side * (lat - 3)},116 q${side * -3},12 ${side * -4},24" fill="none" stroke="${sh2}" stroke-width="1" opacity="${op(0, .45 * k)}"/>`;  // serratus/lat
+  }
+  s += `<path d="M${X},104 L${X},${186}" stroke="${sh2}" stroke-width="1" opacity="${op(.12, .4 * k)}"/>`;
+  s += `<ellipse cx="${X}" cy="180" rx="1.6" ry="2.2" fill="${sh2}" opacity=".6"/>`;  // navel
+
+  // ---- neck & head (friendly, slightly big head) ----
+  s += `<path d="M${X - neck},62 L${X - neck},80 Q${X},86 ${X + neck},80 L${X + neck},62 Z" fill="url(#${id}g)" stroke="${sh2}" stroke-width="1"/>`;
+  s += `<path d="M${X - neck + 1},66 L${X - 2},80 M${X + neck - 1},66 L${X + 2},80" stroke="${sh2}" stroke-width="1" opacity="${op(.05, .3 * k)}"/>`;
+  s += `<g transform="translate(${X},70) scale(1.18) translate(${-X},-66)">`;
+  const jaw = 14 + 2 * k;
+  s += `<ellipse cx="${X - 19}" cy="45" rx="3.8" ry="6" fill="${sk}" stroke="${sh2}" stroke-width="1"/><ellipse cx="${X + 19}" cy="45" rx="3.8" ry="6" fill="${sk}" stroke="${sh2}" stroke-width="1"/>`;
+  s += `<path d="M${X},16 C${X + 15},16 ${X + 20},27 ${X + 20},40 C${X + 20},52 ${X + jaw + 2},60 ${X + jaw * .55},65 C${X + 5},69 ${X - 5},69 ${X - jaw * .55},65 C${X - jaw - 2},60 ${X - 20},52 ${X - 20},40 C${X - 20},27 ${X - 15},16 ${X},16 Z" fill="url(#${id}h)" stroke="${sh2}" stroke-width="1.1"/>`;
+  if (!has("cap")) s += `<path d="M${X - 20.5},40 C${X - 23},20 ${X - 10},11 ${X},11 C${X + 12},10 ${X + 23},20 ${X + 20.5},40 C${X + 19},31 ${X + 15},25 ${X + 8},24 C${X + 2},27 ${X - 6},25 ${X - 10},24 C${X - 15},26 ${X - 19},31 ${X - 20.5},40 Z" fill="${hair}"/>`;
+  for (const side of [-1, 1]) {
+    const ex = X + side * 8;
+    s += `<ellipse cx="${X + side * 12.5}" cy="52" rx="4.5" ry="2.6" fill="#ff7a7a" opacity=".22"/>`;                       // cheeks
+    s += `<path d="M${X + side * 4},${33.5} Q${X + side * 8.5},${30.5} ${X + side * 13},${33}" fill="none" stroke="${hair}" stroke-width="2" stroke-linecap="round"/>`;  // relaxed brows
+    s += `<ellipse cx="${ex}" cy="41" rx="4.6" ry="4" fill="#fff"/>`;
+    s += `<circle cx="${ex + side * -.3}" cy="41.4" r="3" fill="#5a3b24"/><circle cx="${ex + side * -.3}" cy="41.4" r="1.6" fill="#140b06"/>`;
+    s += `<circle cx="${ex + 1}" cy="40.2" r="1.05" fill="#fff"/><circle cx="${ex - .9}" cy="42.6" r=".45" fill="#fff" opacity=".8"/>`;
+    s += `<path d="M${ex - 4.8},40.4 Q${ex},36.3 ${ex + 4.8},40.4" fill="none" stroke="${ink}" stroke-width="1.3" stroke-linecap="round"/>`;  // upper lid
+  }
+  s += `<path d="M${X - 1},45 C${X - 2},48.5 ${X - 3.2},50.5 ${X - 2.4},51.8 C${X - 1},52.8 ${X + 1},52.8 ${X + 2.4},51.8" fill="none" stroke="${sh2}" stroke-width="1.1" stroke-linecap="round" opacity=".8"/>`;
+  s += `<path d="M${X - 8.5},56 Q${X},65.5 ${X + 8.5},56 Q${X},58.6 ${X - 8.5},56 Z" fill="#7a2a2e" stroke="${mix(lip, "#000000", .3)}" stroke-width="1" stroke-linejoin="round"/>`;  // open smile
+  s += `<path d="M${X - 7},57 Q${X},59.4 ${X + 7},57 L${X + 6.2},58.6 Q${X},60.6 ${X - 6.2},58.6 Z" fill="#fff"/>`;   // top teeth
+  s += `<path d="M${X - 3.2},62.6 Q${X},64 ${X + 3.2},62.6" fill="none" stroke="#e98585" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`;  // tongue hint
+  s += `<path d="M${X - 9.3},55.3 q-1,1 -.4,2.2 M${X + 9.3},55.3 q1,1 .4,2.2" fill="none" stroke="${sh2}" stroke-width=".9" opacity=".6"/>`;  // smile creases
+  // ---- head gear ----
+  if (has("specs")) s += `<g fill="rgba(200,230,255,.18)" stroke="#2a2a33" stroke-width="1.3"><rect x="${X - 14.5}" y="35.5" width="13" height="11" rx="4"/><rect x="${X + 1.5}" y="35.5" width="13" height="11" rx="4"/><path d="M${X - 1.5},40 L${X + 1.5},40 M${X - 14.5},39 L${X - 19.5},38 M${X + 14.5},39 L${X + 19.5},38" fill="none"/></g>`;
+  if (has("band")) s += `<path d="M${X - 20.3},25 Q${X},19 ${X + 20.3},25 L${X + 20.5},30 Q${X},24.5 ${X - 20.5},30 Z" fill="#e8344a" stroke="#7d1020" stroke-width=".9"/>`;
+  if (has("cap")) s += `<path d="M${X - 20.5},30 C${X - 21.5},13 ${X - 10},6 ${X},6 C${X + 10},6 ${X + 21.5},13 ${X + 20.5},30 Q${X},25 ${X - 20.5},30 Z" fill="#2f6bff" stroke="#102a6b" stroke-width="1.2"/><path d="M${X - 19},29 Q${X},23 ${X + 19},29 Q${X + 12},35 ${X},34.5 Q${X - 12},35 ${X - 19},29 Z" fill="#2456d8" stroke="#102a6b" stroke-width="1.2"/>`;
+  if (has("crown")) s += `<path d="M${X - 15},${has("cap") ? 12 : 16} L${X - 17},${has("cap") ? -2 : 2} L${X - 8},${has("cap") ? 6 : 10} L${X},${has("cap") ? -5 : -1} L${X + 8},${has("cap") ? 6 : 10} L${X + 17},${has("cap") ? -2 : 2} L${X + 15},${has("cap") ? 12 : 16} Z" fill="#ffc31f" stroke="#7a5600" stroke-width="1.2" stroke-linejoin="round"/>`;
+  s += `</g>`;
+  return s + `</svg>`;
+}
+const GEAR_IDS = new Set(["band","cap","cape","specs","crown"]);
+function drawAthlete({level, gear, color, skin}){            // sanitize shared data before it reaches SVG attributes
+  return athlete({level: Math.max(1, Math.min(99, level|0)),
+    gear: (Array.isArray(gear) ? gear : []).filter(g => GEAR_IDS.has(g)),
+    color: COLORS.includes(color) ? color : COLORS[0],
+    skin: SKINS.includes(skin) ? skin : SKINS[1]});
+}
+
+// ---------- state ----------
+const S = {
+  db: null, user: null, uid: null, isOwner: false, mode: "loading", // loading | live | local
+  me: null,            // my player doc
+  players: {},         // uid -> doc
+  awards: [],          // [{id, ...}]
+  ranks: {},           // uid -> {title}
+  names: {},           // uid -> display name (resolved, never stored)
+  tab: "home", sheet: null, stale: false,
+};
+const LOCAL_KEY = "repquest-local-v1";
+function blankPlayer(){ return {tag:"", color:COLORS[0], skin:SKINS[1], gear:[], log:[], joined: Date.now()}; }
+function loadLocal(){ try { const v = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null"); return v && Array.isArray(v.log) ? v : null; } catch { return null; } }
+function saveLocal(p){ try { localStorage.setItem(LOCAL_KEY, JSON.stringify(p)); } catch {} }
+const awardsOf = uid => S.awards.filter(a => a.to === uid);
+const myStats = () => stats(S.me, S.uid ? awardsOf(S.uid) : []);
+const displayName = (uid, p) => (p?.tag || "").trim() || S.names[uid] || "Player";
+
+// writes: one at a time for my doc
+let writing = Promise.resolve();
+function saveMe(){
+  const snapshot = JSON.parse(JSON.stringify(S.me));
+  if (S.mode !== "live") { saveLocal(snapshot); return Promise.resolve(true); }
+  if (S.backend === "firebase") {                       // Firestore queues writes offline and keeps them in order itself
+    S.db.doc("players/" + S.uid).set(snapshot).catch(e => toast(e && e.code === "permission-denied" ? "The squad server refused that save. Check the Firebase rules setup." : "Couldn't sync. It will retry when you're online."));
+    return Promise.resolve(true);
+  }
+  writing = writing.then(() => S.db.doc("players/" + S.uid).set(snapshot)).then(() => true, e => {
+    if (S.backend === "firebase") { toast(e && e.code === "permission-denied" ? "The squad server refused that save. Check the Firebase rules setup." : "Saved on this phone. It will sync when you're back online."); return false; }
+    if (e && e.code === "invalid_argument") { goLocal("Your account can view this game but can't save to the squad. Your progress is kept on this device. Ask the coach for Contributor access to join the leaderboard."); saveLocal(snapshot); return true; }
+    if (e && e.code === "quota_exceeded") { toast("The game's storage is full. Ask the coach to clear old data."); return false; }
+    toast("Couldn't save. Check your connection and try again."); return false;
+  });
+  return writing;
+}
+function goLocal(msg){ S.mode = "local"; S.bannerMsg = msg; render(); }
+
+// ---------- toast ----------
+let toastT;
+function toast(msg, lvl = false){
+  const old = document.querySelector(".toast"); if (old) old.remove();
+  const t = h("div", {class: "toast" + (lvl ? " lvlup" : ""), role: "status"}, msg);
+  document.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), lvl ? 3200 : 2400);
+}
+
+// ---------- icons ----------
+const IC = {
+  home:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>`,
+  history:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  squad:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21V11M12 21V5M17 21v-7"/></svg>`,
+  coach:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/></svg>`,
+};
+
+// ---------- render ----------
+function render(){
+  renderTabs();
+  const st = myStats();
+  document.getElementById("streakChip").replaceChildren(h("span", {class: "flame", "aria-hidden": "true"}, st.streak ? "▲" : "●"), ` ${st.streak} day streak`);
+  const b = document.getElementById("banner");
+  b.replaceChildren();
+  if (S.mode === "local" && S.bannerMsg) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, S.bannerMsg));
+  else if (S.stale) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, "Can't reach the squad right now. What you see may be out of date."));
+  const v = document.getElementById("view");
+  v.replaceChildren(...({home: viewHome, history: viewHistory, squad: viewSquad, coach: viewCoach}[S.tab] || viewHome)(st));
+  renderSheet();
+}
+function renderTabs(){
+  const tabs = [["home","Train"],["history","History"],["squad","Squad"]];
+  if (S.isOwner && S.mode === "live") tabs.push(["coach","Coach"]);
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = "home";
+  document.getElementById("tabs").replaceChildren(...tabs.map(([id, label]) =>
+    h("button", {role: "tab", "aria-selected": String(S.tab === id), onclick: () => { S.tab = id; render(); scrollTo(0, 0); }, html: IC[id] + `<span>${label}</span>`})));
+}
+
+function viewHome(st){
+  if (S.mode === "loading") return [h("div", {class: "card empty"}, h("b", {}, "Loading your quest…"), "Getting your level and quests.")];
+  const next = cumXP(st.level + 1), cur = cumXP(st.level);
+  const pct = Math.min(100, Math.round((st.xp - cur) / (next - cur) * 100));
+  const rank = S.uid && S.ranks[S.uid]?.title;
+  const hero = h("section", {class: "card hero"},
+    h("div", {class: "fig", html: drawAthlete({level: st.level, gear: S.me.gear, color: S.me.color, skin: S.me.skin})}),
+    h("div", {},
+      h("div", {class: "lvl"}, h("small", {}, displayName(S.uid, S.me)), "LV ", String(st.level)),
+      h("span", {class: "rank" + (rank ? " custom" : "")}, rank || autoRank(st.level)),
+      h("div", {class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": "Progress to next level"}, h("i", {style: `width:${pct}%`})),
+      h("div", {class: "barlabel"}, h("span", {}, `${shortNum(st.xp)} XP`), h("span", {}, `${shortNum(next - st.xp)} to LV ${st.level + 1}`))));
+  const logBtn = h("button", {class: "big", onclick: () => openSheet({kind: "log", ex: S.lastEx || "pushups"})}, "+ LOG WORKOUT");
+
+  const today = dayKey(), qs = questsFor(today), done = st.byDay[today] || {};
+  const quests = h("section", {class: "card"}, h("h2", {}, "Daily quests"),
+    ...qs.map(q => { const have = done[q.ex] || 0, ok = have >= q.amt;
+      return h("div", {class: "quest" + (ok ? " done" : "")},
+        h("div", {class: "box", "aria-hidden": "true"}, ok ? "✓" : ""),
+        h("div", {}, h("div", {class: "qname"}, fmtAmt(q.ex, q.amt)), h("div", {class: "qprog"}, ok ? "Complete" : `${+have.toFixed(1)} / ${q.amt}`)),
+        h("span", {class: "qxp"}, `+${QUEST_XP}`)); }),
+    h("p", {class: "sub", style: "margin-top:8px"}, "New quests every day. They complete themselves when you log enough."));
+
+  const gear = h("section", {class: "card"}, h("h2", {}, "Gear"),
+    h("div", {class: "gear"}, ...GEAR.map(g => {
+      const unlocked = st.level >= g.lvl, on = S.me.gear.includes(g.id);
+      return h("button", {"aria-pressed": String(on), disabled: !unlocked, onclick: () => toggleGear(g.id)}, unlocked ? g.name : `${g.name} · LV ${g.lvl}`);
+    })),
+    h("p", {class: "sub", style: "margin:12px 0 6px"}, "Skin tone"),
+    h("div", {class: "gear", role: "group", "aria-label": "Skin tone"}, ...SKINS.map((c, i) =>
+      h("button", {"aria-pressed": String((S.me.skin || SKINS[1]) === c), "aria-label": `Skin tone ${i + 1}`, style: `background:${c};width:44px;padding:0`, onclick: () => setSkin(c)}, ""))),
+    h("p", {class: "sub", style: "margin:12px 0 6px"}, "Shorts color"),
+    h("div", {class: "gear", role: "group", "aria-label": "Shorts color"}, ...COLORS.map((c, i) =>
+      h("button", {"aria-pressed": String(S.me.color === c), "aria-label": `Shorts color ${i + 1}`, style: `background:${c};width:44px;padding:0`, onclick: () => setColor(c)}, ""))),
+    h("div", {style: "margin-top:12px"}, h("button", {class: "mini", onclick: () => openSheet({kind: "name"})}, (S.me.tag ? "Change" : "Set") + " gamer tag")));
+
+  const totals = h("section", {class: "grid2"},
+    h("div", {class: "stat"}, h("b", {}, String(st.workouts)), h("span", {}, "workouts logged")),
+    h("div", {class: "stat"}, h("b", {}, String(st.awardXP >= 0 ? "+" + st.awardXP : st.awardXP)), h("span", {}, "coach XP")));
+  return [hero, logBtn, quests, totals, gear, accountCard()].filter(Boolean);
+}
+
+function viewHistory(st){
+  const log = (S.me?.log || []).slice().sort((a, b) => b.at - a.at);
+  const mine = S.uid ? awardsOf(S.uid).slice().sort((a, b) => b.at - a.at) : [];
+  if (!log.length && !mine.length) return [h("div", {class: "card empty"}, h("b", {}, "No workouts yet"), "Tap Log workout on the Train tab and your first XP shows up here."), h("button", {class: "big", onclick: () => { S.tab = "home"; openSheet({kind: "log", ex: "pushups"}); }}, "+ LOG WORKOUT")];
+  const out = [];
+  if (mine.length) out.push(h("section", {class: "card feed"}, h("h2", {}, "From the coach"), ...mine.slice(0, 20).map(awardRow)));
+  const card = h("section", {class: "card"}, h("h2", {}, "Your workouts"));
+  let lastDay = null;
+  for (const w of log.slice(0, 150)) {
+    if (w.day !== lastDay) { lastDay = w.day; card.append(h("div", {class: "day"}, prettyDay(w.day))); }
+    const confirming = S.confirmDel === w.id;
+    card.append(h("div", {class: "row"},
+      h("div", {class: "grow"}, h("b", {}, fmtAmt(w.ex, w.amt))),
+      h("span", {class: "xpplus"}, `+${w.xp} XP`),
+      confirming
+        ? h("span", {style: "display:flex;gap:6px"}, h("button", {class: "mini danger", onclick: () => delWorkout(w.id)}, "Delete"), h("button", {class: "mini", onclick: () => { S.confirmDel = null; render(); }}, "Keep"))
+        : h("button", {class: "mini", "aria-label": "Remove this workout", onclick: () => { S.confirmDel = w.id; render(); }}, "✕")));
+  }
+  out.push(card);
+  return out;
+}
+function prettyDay(k){
+  if (k === dayKey()) return "Today"; if (k === prevDay(dayKey())) return "Yesterday";
+  const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric"});
+}
+function awardRow(a){
+  return h("div", {class: "row"},
+    h("div", {class: "grow"},
+      h("b", {}, a.xp ? `${a.xp > 0 ? "+" : ""}${a.xp} XP` : (a.badge ? "New badge" : "Award")),
+      a.badge ? h("span", {class: "badge", style: "margin-left:8px"}, a.badge) : null,
+      a.note ? h("div", {class: "note"}, a.note) : null),
+    h("span", {class: "note"}, new Date(a.at).toLocaleDateString(undefined, {month: "short", day: "numeric"})));
+}
+
+function board(){
+  const ids = Object.keys(S.players);
+  return ids.map(uid => { const p = S.players[uid]; const st = stats(p, awardsOf(uid));
+    const badges = [...new Set(awardsOf(uid).map(a => a.badge).filter(Boolean))];
+    return {uid, p, st, badges, rank: S.ranks[uid]?.title || autoRank(st.level), custom: !!S.ranks[uid]?.title}; })
+    .sort((a, b) => b.st.xp - a.st.xp);
+}
+function viewSquad(){
+  if (S.mode === "local") return [h("div", {class: "card empty"}, h("b", {}, "Squad mode is off"), "This copy isn't connected to the squad server yet, so progress stays on this phone.")];
+  if (S.mode === "loading") return [h("div", {class: "card empty"}, h("b", {}, "Loading the squad…"))];
+  const rows = board();
+  if (!rows.length) return [h("div", {class: "card empty"}, h("b", {}, "Nobody on the board yet"), "Log a workout and you'll be the first name here.")];
+  const lb = h("section", {class: "card"}, h("h2", {}, "Leaderboard"),
+    h("div", {}, ...rows.map((r, i) => h("div", {class: "lb" + (r.uid === S.uid ? " me" : "")},
+      h("div", {class: "pos"}, String(i + 1)),
+      h("div", {html: drawAthlete({level: r.st.level, gear: r.p.gear, color: r.p.color, skin: r.p.skin})}),
+      h("div", {},
+        h("div", {class: "lbname"}, displayName(r.uid, r.p) + (r.uid === S.uid ? " (you)" : "")),
+        h("div", {class: "lbmeta"}, `LV ${r.st.level} · ${r.rank}${r.st.streak ? ` · ${r.st.streak}d streak` : ""}`),
+        r.badges.length ? h("div", {class: "badges"}, ...r.badges.map(x => h("span", {class: "badge"}, x))) : null),
+      h("div", {class: "lbxp"}, r.st.xp.toLocaleString(), h("div", {class: "lbmeta"}, "XP"))))));
+  const recent = S.awards.slice().sort((a, b) => b.at - a.at).slice(0, 8);
+  const feed = recent.length ? h("section", {class: "card feed"}, h("h2", {}, "Coach shout-outs"),
+    ...recent.map(a => h("div", {class: "row"}, h("div", {class: "grow"},
+      h("b", {}, displayName(a.to, S.players[a.to])), " ",
+      h("span", {class: a.xp < 0 ? "xpminus" : "xpplus"}, a.xp ? `${a.xp > 0 ? "+" : ""}${a.xp} XP` : ""),
+      a.badge ? h("span", {class: "badge", style: "margin-left:6px"}, a.badge) : null,
+      a.note ? h("div", {class: "note"}, a.note) : null)))) : null;
+  return [lb, feed];
+}
+
+// ---------- coach panel (owner only) ----------
+const C = {to: null, xp: 50, note: "", badge: "", rank: "", msg: "", err: "", busy: false};
+function viewCoach(){
+  if (!S.isOwner) return [];
+  const rows = board();
+  if (!rows.length) return [h("div", {class: "card empty"}, h("b", {}, "No players yet"), "Share this page with your squad. Players appear here after they open it and log their first workout.")];
+  if (!C.to || !S.players[C.to]) C.to = rows[0].uid;
+  const target = rows.find(r => r.uid === C.to);
+  const sel = h("select", {id: "coach-player", onchange: e => { C.to = e.target.value; C.msg = C.err = ""; C.rank = S.ranks[C.to]?.title || ""; render(); }},
+    ...rows.map(r => { const o = h("option", {value: r.uid}, `${displayName(r.uid, r.p)} · LV ${r.st.level} · ${r.st.xp} XP`); if (r.uid === C.to) o.selected = true; return o; }));
+  const xpIn = h("input", {id: "coach-xp", type: "number", inputmode: "numeric", value: String(C.xp), min: "-1000", max: "5000", step: "5", oninput: e => { C.xp = e.target.value; }});
+  const noteIn = h("input", {id: "coach-note", type: "text", maxlength: "80", placeholder: "Crushed leg day", value: C.note, oninput: e => { C.note = e.target.value; }});
+  const badgeIn = h("input", {id: "coach-badge", type: "text", maxlength: "24", placeholder: "Optional badge", value: C.badge, oninput: e => { C.badge = e.target.value; }});
+  const give = h("section", {class: "card stack"},
+    h("h2", {style: "margin:0"}, "Give XP"),
+    h("label", {class: "f"}, "Player", sel),
+    h("div", {class: "presets", role: "group", "aria-label": "XP amount"}, ...[25, 50, 100, 250, -50].map(n =>
+      h("button", {class: Number(C.xp) === n ? "on" : "", onclick: () => { C.xp = n; render(); }}, (n > 0 ? "+" : "") + n))),
+    h("label", {class: "f"}, "XP amount (use a minus for a penalty)", xpIn),
+    h("label", {class: "f"}, "Shout-out note", noteIn),
+    h("label", {class: "f"}, "Badge", badgeIn),
+    h("div", {class: "presets"}, ...BADGE_PRESETS.map(b => h("button", {class: C.badge === b ? "on" : "", onclick: () => { C.badge = C.badge === b ? "" : b; render(); }}, b))),
+    h("p", {class: "err", role: "alert"}, C.err),
+    C.msg ? h("p", {class: "ok", role: "status"}, C.msg) : null,
+    h("button", {class: "big", disabled: C.busy, onclick: giveAward}, C.busy ? "SENDING…" : "SEND AWARD"));
+  const rankIn = h("input", {id: "coach-rank", type: "text", maxlength: "24", placeholder: `Auto: ${autoRank(target.st.level)}`, value: C.rank, oninput: e => { C.rank = e.target.value; }});
+  const rank = h("section", {class: "card stack"},
+    h("h2", {style: "margin:0"}, "Set rank"),
+    h("p", {class: "sub"}, `${displayName(C.to, target.p)} is ${S.ranks[C.to]?.title ? `ranked "${S.ranks[C.to].title}" by you` : `on the automatic rank "${autoRank(target.st.level)}"`}.`),
+    h("div", {class: "presets"}, ...RANK_PRESETS.map(r => h("button", {class: C.rank === r ? "on" : "", onclick: () => { C.rank = r; render(); }}, r))),
+    h("label", {class: "f"}, "Custom rank title", rankIn),
+    h("div", {class: "grid2"},
+      h("button", {class: "mini", style: "min-height:48px", onclick: () => setRank(C.rank)}, "Save rank"),
+      h("button", {class: "mini", style: "min-height:48px", disabled: !S.ranks[C.to]?.title, onclick: () => setRank("")}, "Back to automatic")));
+  const hist = awardsOf(C.to).slice().sort((a, b) => b.at - a.at);
+  const log = h("section", {class: "card feed"}, h("h2", {}, "Awards given"),
+    hist.length ? h("div", {}, ...hist.slice(0, 30).map(a => h("div", {class: "row"},
+      h("div", {class: "grow"}, h("b", {class: a.xp < 0 ? "xpminus" : "xpplus"}, a.xp ? `${a.xp > 0 ? "+" : ""}${a.xp} XP` : "Badge"),
+        a.badge ? h("span", {class: "badge", style: "margin-left:6px"}, a.badge) : null, a.note ? h("div", {class: "note"}, a.note) : null),
+      S.confirmAward === a.id
+        ? h("span", {style: "display:flex;gap:6px"}, h("button", {class: "mini danger", onclick: () => delAward(a.id)}, "Remove"), h("button", {class: "mini", onclick: () => { S.confirmAward = null; render(); }}, "Keep"))
+        : h("button", {class: "mini", "aria-label": "Remove this award", onclick: () => { S.confirmAward = a.id; render(); }}, "Undo"))))
+    : h("p", {class: "sub"}, "Nothing given to this player yet."));
+  return [h("p", {class: "sub"}, "Only you see this tab. Awards and ranks show up on your players' phones right away."), give, rank, log];
+}
+async function giveAward(){
+  const xp = Math.trunc(Number(C.xp)), note = C.note.trim().slice(0, 80), badge = C.badge.trim().slice(0, 24);
+  C.msg = "";
+  if (!Number.isFinite(xp) || xp < -1000 || xp > 5000) { C.err = "XP must be a whole number from -1000 to 5000."; return render(); }
+  if (!xp && !badge) { C.err = "Add some XP or a badge."; return render(); }
+  C.err = ""; C.busy = true; render();
+  try {
+    const sent = S.db.collection("awards").add({to: C.to, xp, note, badge, at: Date.now()});
+    if (S.backend === "firebase") sent.catch(() => toast("That award didn't sync. Check your connection.")); else await sent;
+    C.msg = `Sent to ${displayName(C.to, S.players[C.to])}.`; C.note = ""; C.badge = "";
+  } catch (e) { C.err = e?.code === "quota_exceeded" ? "Storage is full. Undo some old awards first." : "Couldn't send. Try again."; }
+  C.busy = false; render();
+}
+async function setRank(title){
+  title = (title || "").trim().slice(0, 24);
+  try { title ? await S.db.doc("ranks/" + C.to).set({title}) : await S.db.doc("ranks/" + C.to).delete(); C.rank = title; toast(title ? `Rank set: ${title}` : "Rank back to automatic"); }
+  catch { toast("Couldn't save the rank. Try again."); }
+}
+async function delAward(id){ S.confirmAward = null; try { await S.db.doc("awards/" + id).delete(); toast("Award removed"); } catch { toast("Couldn't remove it. Try again."); } }
+
+
+// ---------- accounts (standalone Firebase version) ----------
+function accountCard(){
+  if (S.backend !== "firebase" || !S.fb) return null;
+  const u = S.fb.auth.currentUser; if (!u) return null;
+  const copyBtn = h("button", {class: "mini", onclick: async () => {
+    try { await navigator.clipboard.writeText(u.uid); toast("Player ID copied"); }
+    catch { const r = document.createRange(); r.selectNodeContents(document.getElementById("pid")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast("Player ID selected. Tap Copy."); } }}, "Copy");
+  return h("section", {class: "card stack"},
+    h("h2", {style: "margin:0"}, "Account"),
+    u.isAnonymous
+      ? h("p", {class: "sub"}, "You're playing as a guest on this phone. Save your progress with an email so you can sign in on a new phone.")
+      : h("p", {class: "sub"}, "Signed in as ", h("b", {}, u.email || "your account"), ". Your progress is saved to your account."),
+    u.isAnonymous
+      ? h("div", {class: "grid2"}, h("button", {class: "mini", style: "min-height:48px", onclick: () => openSheet({kind: "account", mode: "link"})}, "Save my progress"),
+                                   h("button", {class: "mini", style: "min-height:48px", onclick: () => openSheet({kind: "account", mode: "signin"})}, "I have an account"))
+      : h("button", {class: "mini", style: "min-height:48px", onclick: () => openSheet({kind: "account", mode: "signout"})}, "Sign out"),
+    h("div", {class: "row", style: "padding:0"}, h("div", {class: "grow note"}, "Player ID: ", h("span", {id: "pid", style: "user-select:all;word-break:break-all"}, u.uid)), copyBtn));
+}
+function authMsg(e){
+  const c = e && e.code || "";
+  if (c.includes("email-already-in-use") || c.includes("credential-already-in-use")) return "That email already has an account. Use \"I have an account\" instead.";
+  if (c.includes("invalid-email")) return "That email doesn't look right.";
+  if (c.includes("weak-password")) return "Use at least 6 characters for the password.";
+  if (c.includes("wrong-password") || c.includes("invalid-credential") || c.includes("user-not-found") || c.includes("invalid-login")) return "Email or password is wrong.";
+  if (c.includes("network")) return "No connection. Try again when you're online.";
+  if (c.includes("too-many-requests")) return "Too many tries. Wait a minute and try again.";
+  if (c.includes("operation-not-allowed")) return "Email sign-in isn't turned on in Firebase yet (Authentication → Sign-in method → Email/Password).";
+  return "That didn't work. Try again.";
+}
+function accountSheet(s){
+  if (s.mode === "signout") return [h("h2", {style: "margin:0"}, "Sign out?"),
+    h("p", {class: "sub"}, "Your progress stays in your account. Sign back in any time with your email and password."),
+    h("button", {class: "big", onclick: async () => { try { await S.fb.auth.signOut(); } catch {} location.reload(); }}, "SIGN OUT"),
+    h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
+  const link = s.mode === "link";
+  const email = h("input", {id: "acct-email", type: "email", autocomplete: "email", inputmode: "email", placeholder: "you@example.com"});
+  const pw = h("input", {id: "acct-pw", type: "password", autocomplete: link ? "new-password" : "current-password", placeholder: link ? "Make a password (6+ characters)" : "Password"});
+  const err = h("p", {class: "err", role: "alert"});
+  const go = h("button", {class: "big"}, link ? "SAVE MY PROGRESS" : "SIGN IN");
+  go.addEventListener("click", async () => {
+    const em = email.value.trim(), pass = pw.value;
+    if (!em || !pass) { err.textContent = "Enter your email and password."; return; }
+    go.disabled = true; go.textContent = "ONE SEC…"; err.textContent = "";
+    try {
+      if (link) {
+        await S.fb.auth.currentUser.linkWithCredential(firebase.auth.EmailAuthProvider.credential(em, pass));
+        closeSheet(); toast("Progress saved to your account");
+      } else {
+        await S.fb.auth.signInWithEmailAndPassword(em, pass);
+        location.reload();
+      }
+    } catch (e) { err.textContent = authMsg(e); go.disabled = false; go.textContent = link ? "SAVE MY PROGRESS" : "SIGN IN"; }
+  });
+  return [h("h2", {style: "margin:0"}, link ? "Save your progress" : "Sign in"),
+    h("p", {class: "sub"}, link ? "Keeps your level, XP and gear safe, and lets you sign in on another phone." : "Signing in switches this phone to your saved account. Guest progress on this phone is replaced."),
+    h("label", {class: "f"}, "Email", email), h("label", {class: "f"}, "Password", pw), err, go,
+    h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
+}
+
+// ---------- sheets ----------
+function openSheet(s){ S.sheet = s; render(); setTimeout(() => document.querySelector(".sheet input, .sheet button")?.focus(), 30); }
+function closeSheet(){ S.sheet = null; render(); }
+function renderSheet(){
+  const L = document.getElementById("layer");
+  if (!S.sheet) return L.replaceChildren();
+  const s = S.sheet;
+  let body;
+  if (s.kind === "log") {
+    const e = EXM[s.ex];
+    if (s.amt == null) s.amt = e.def;
+    const n = Number(s.amt), valid = Number.isFinite(n) && n >= e.min && n <= e.max;
+    const input = h("input", {id: "log-amt", type: "number", inputmode: "decimal", value: String(s.amt), min: String(e.min), max: String(e.max), step: String(e.unit === "miles" ? 0.1 : 1), "aria-label": `Amount in ${e.unit}`,
+      oninput: ev => { s.amt = ev.target.value; const p = document.getElementById("log-prev"); const v = Number(s.amt); p.textContent = ""; if (Number.isFinite(v) && v >= e.min && v <= e.max) p.append("Worth ", h("span", {}, `+${xpFor(e.id, v)} XP`)); else p.append(`Enter ${e.min}–${e.max} ${e.unit}`); }});
+    const bump = d => { let v = Number(s.amt) || 0; v = Math.min(e.max, Math.max(e.min, Math.round((v + d) * 10) / 10)); s.amt = v; renderSheet(); };
+    body = [
+      h("h2", {style: "margin:0"}, "Log a workout"),
+      h("div", {class: "exgrid"}, ...EX.map(x => h("button", {"aria-pressed": String(x.id === s.ex), onclick: () => { s.ex = x.id; s.amt = x.def; renderSheet(); }}, x.name, h("small", {}, x.unit)))),
+      h("div", {class: "amt"}, h("button", {"aria-label": "Less", onclick: () => bump(-e.step)}, "−"), input, h("button", {"aria-label": "More", onclick: () => bump(e.step)}, "+")),
+      h("div", {class: "preview", id: "log-prev"}, ...(valid ? ["Worth ", h("span", {}, `+${xpFor(e.id, n)} XP`)] : [`Enter ${e.min}–${e.max} ${e.unit}`])),
+      h("button", {class: "big", onclick: logWorkout}, "ADD XP"),
+      h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
+  } else if (s.kind === "name") {
+    const input = h("input", {id: "tag-in", type: "text", maxlength: "20", value: S.me.tag || "", placeholder: "e.g. Squat King"});
+    body = [h("h2", {style: "margin:0"}, "Gamer tag"), h("p", {class: "sub"}, "This is the name your squad sees on the leaderboard."), input,
+      h("p", {class: "err", id: "tag-err"}),
+      h("button", {class: "big", onclick: async () => { const v = input.value.trim(); if (v.length > 20) { document.getElementById("tag-err").textContent = "20 characters max."; return; } S.me.tag = v; closeSheet(); if (await saveMe()) toast("Gamer tag saved"); }}, "SAVE"),
+      h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
+  }
+  else if (s.kind === "account") body = accountSheet(s);
+  L.replaceChildren(h("div", {class: "scrim", onclick: closeSheet}), h("div", {class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": s.kind === "log" ? "Log a workout" : s.kind === "account" ? "Account" : "Gamer tag"}, h("div", {class: "in"}, ...body)));
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.sheet) closeSheet(); });
+
+// ---------- actions ----------
+async function logWorkout(){
+  const s = S.sheet, e = EXM[s.ex], amt = Math.round(Number(s.amt) * 10) / 10;
+  if (!Number.isFinite(amt) || amt < e.min || amt > e.max) { toast(`Enter ${e.min}–${e.max} ${e.unit}`); return; }
+  const before = myStats(), xp = xpFor(e.id, amt);
+  const w = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ex: e.id, amt, xp, at: Date.now(), day: dayKey()};
+  S.me.log = [...S.me.log, w].slice(-400);
+  S.lastEx = e.id; S.sheet = null; render();
+  const after = myStats();
+  const questsNew = after.questXP - before.questXP;
+  if (after.level > before.level) toast(`LEVEL UP! LV ${after.level} 💪`, true);
+  else toast(`+${xp} XP${questsNew > 0 ? ` · quest complete +${questsNew}` : ""}`);
+  await saveMe();
+}
+async function delWorkout(id){ S.confirmDel = null; S.me.log = S.me.log.filter(w => w.id !== id); render(); if (await saveMe()) toast("Workout removed"); }
+async function toggleGear(id){ const g = new Set(S.me.gear); g.has(id) ? g.delete(id) : g.add(id); S.me.gear = [...g]; render(); await saveMe(); }
+async function setColor(c){ S.me.color = c; render(); await saveMe(); }
+async function setSkin(c){ S.me.skin = c; render(); await saveMe(); }
+
+// ---------- boot ----------
+function startLocal(msg){ S.me = loadLocal() || blankPlayer(); S.mode = "local"; S.bannerMsg = msg; render(); }
+async function resolveNames(){
+  if (!S.user) return;
+  const ids = [...new Set([...Object.keys(S.players), ...S.awards.map(a => a.to)])].filter(id => !(id in S.names));
+  if (!ids.length) return;
+  try { const ps = await S.user.profiles(ids); for (const id of ids) S.names[id] = ps[id]?.name || ""; render(); } catch {}
+}
+function startLive(db, uid){
+  S.db = db; S.uid = uid;
+  const timer = setTimeout(() => { if (S.mode === "loading") { S.me = loadLocal() || blankPlayer(); S.mode = "live"; } S.stale = true; render(); }, 10000);
+  let gotMe = false;
+  const fix = p => { if (!Array.isArray(p.log)) p.log = []; if (!Array.isArray(p.gear)) p.gear = []; return p; };
+  db.collection("players").onSnapshot(snap => {
+    const next = {};
+    for (const d of snap.docs) if (d.exists) next[d.id] = d.data();
+    S.players = next;
+    if (!gotMe) {
+      gotMe = true;
+      const mine = next[uid];
+      if (mine) S.me = fix(JSON.parse(JSON.stringify(mine)));
+      else {
+        const local = S.backend === "firebase" ? loadLocal() : null;      // bring solo progress into the squad
+        S.me = fix(local ? {tag: local.tag || "", color: local.color || COLORS[0], skin: local.skin || SKINS[1], gear: local.gear || [], log: local.log || [], joined: local.joined || Date.now()} : blankPlayer());
+        if (local && local.log && local.log.length) saveMe().then(ok => ok && toast("Your solo progress joined the squad"));
+      }
+      S.mode = "live";
+      if (S.backend === "firebase" && !S.me.tag && !S.sheet) setTimeout(() => !S.sheet && openSheet({kind: "name"}), 400);
+    } else if (next[uid] && !snap.metadata.hasPendingWrites) {
+      S.me = fix(JSON.parse(JSON.stringify(next[uid])));             // same player on another device
+    }
+    if (!snap.metadata.fromCache) { clearTimeout(timer); S.stale = false; }
+    render(); resolveNames();
+  }, () => { clearTimeout(timer); S.stale = true; if (S.mode === "loading") startLocal("Can't reach the squad right now. Progress is saved on this device for now."); else render(); });
+  db.collection("awards").onSnapshot(snap => { S.awards = snap.docs.filter(d => d.exists).map(d => ({id: d.id, ...d.data()})); render(); resolveNames(); }, () => {});
+  db.collection("ranks").onSnapshot(snap => { const r = {}; for (const d of snap.docs) if (d.exists) r[d.id] = d.data(); S.ranks = r; render(); }, () => {});
+}
+async function bootFirebase(){
+  const cfg = window.REPQUEST_FIREBASE;
+  if (!window.firebase || !cfg || !cfg.apiKey || /PASTE/i.test(cfg.apiKey)) return startLocal("");
+  try {
+    firebase.initializeApp(cfg);
+    const auth = firebase.auth(), db = firebase.firestore();
+    try { await db.enablePersistence({synchronizeTabs: true}); } catch {}
+    S.fb = {auth}; S.backend = "firebase";
+    await new Promise(res => { const un = auth.onAuthStateChanged(() => { un(); res(); }); });
+    if (!auth.currentUser) await auth.signInAnonymously();
+    const uid = auth.currentUser.uid;
+    try { S.isOwner = (await db.doc("coaches/" + uid).get()).exists; } catch { S.isOwner = false; }
+    startLive(db, uid);
+  } catch (e) {
+    S.backend = null;
+    const c = e && e.code || "";
+    startLocal(c.includes("operation-not-allowed") ? "Squad setup isn't finished: turn on Anonymous sign-in in Firebase (Authentication → Sign-in method)."
+      : c.includes("network") ? "You're offline, so this session is solo. Squad sync comes back when you reopen the app online."
+      : "Couldn't reach the squad server, so this session is solo for now.");
+  }
+}
+async function boot(){
+  render();
+  const cl = window.claude;
+  if (!cl?.use) return bootFirebase();
+  const [db, user] = await Promise.all([cl.use("db"), cl.use("user")]);
+  S.user = user;
+  const uid = user ? await user.id() : null;
+  if (!db || !uid) return startLocal("You're playing solo: progress is saved on this device only. Sign in to Claude and open the shared link to join the squad.");
+  S.isOwner = !!(await user.isOwner());
+  startLive(db, uid);
+}
+boot();
+})();
+</script>
+
+<script>
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
