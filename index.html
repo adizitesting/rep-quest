@@ -164,22 +164,25 @@ nav.tabs button[aria-selected="true"]{color:var(--accent);background:color-mix(i
 "use strict";
 // ---------- game data ----------
 const EX = [
-  {id:"pushups", name:"Push-ups", unit:"reps", per:1,   step:5,  min:1,   max:2000, def:20},
-  {id:"squats",  name:"Squats",   unit:"reps", per:1,   step:5,  min:1,   max:2000, def:25},
-  {id:"situps",  name:"Sit-ups",  unit:"reps", per:1,   step:5,  min:1,   max:2000, def:20},
-  {id:"burpees", name:"Burpees",  unit:"reps", per:3,   step:5,  min:1,   max:1000, def:10},
-  {id:"jacks",   name:"Jumping jacks", unit:"reps", per:0.5, step:10, min:1, max:3000, def:50},
-  {id:"plank",   name:"Plank",    unit:"min",  per:10,  step:1,  min:1,   max:60,   def:2},
-  {id:"run",     name:"Run",      unit:"miles",per:50,  step:0.5,min:0.1, max:100,  def:2},
-  {id:"walk",    name:"Walk",     unit:"min",  per:2,   step:5,  min:1,   max:600,  def:20},
-  {id:"bike",    name:"Bike",     unit:"min",  per:3,   step:5,  min:1,   max:600,  def:30},
-  {id:"lift",    name:"Weights",  unit:"min",  per:4,   step:5,  min:1,   max:300,  def:45},
-  {id:"yoga",    name:"Stretch",  unit:"min",  per:2,   step:5,  min:1,   max:300,  def:15},
-  {id:"sport",   name:"Sports",   unit:"min",  per:3,   step:5,  min:1,   max:600,  def:60},
+  {id:"pushups", name:"Push-ups", unit:"reps", per:1,   step:5,  min:1,   max:200, def:20},
+  {id:"squats",  name:"Squats",   unit:"reps", per:1,   step:5,  min:1,   max:300, def:25},
+  {id:"situps",  name:"Sit-ups",  unit:"reps", per:1,   step:5,  min:1,   max:200, def:20},
+  {id:"burpees", name:"Burpees",  unit:"reps", per:3,   step:5,  min:1,   max:100, def:10},
+  {id:"jacks",   name:"Jumping jacks", unit:"reps", per:0.5, step:10, min:1, max:500, def:50},
+  {id:"plank",   name:"Plank",    unit:"min",  per:10,  step:1,  min:1,   max:10,   def:2},
+  {id:"run",     name:"Run",      unit:"miles",per:50,  step:0.5,min:0.1, max:15,  def:2},
+  {id:"walk",    name:"Walk",     unit:"min",  per:2,   step:5,  min:1,   max:180,  def:20},
+  {id:"bike",    name:"Bike",     unit:"min",  per:3,   step:5,  min:1,   max:180,  def:30},
+  {id:"lift",    name:"Weights",  unit:"min",  per:4,   step:5,  min:1,   max:120,  def:45},
+  {id:"yoga",    name:"Stretch",  unit:"min",  per:2,   step:5,  min:1,   max:90,  def:15},
+  {id:"sport",   name:"Sports",   unit:"min",  per:3,   step:5,  min:1,   max:180,  def:60},
 ];
 const EXM = Object.fromEntries(EX.map(e => [e.id, e]));
 const QPOOL = [["pushups",20],["squats",30],["situps",25],["burpees",10],["jacks",50],["plank",2],["walk",15],["run",1],["bike",20],["yoga",10]];
 const QUEST_XP = 30;
+// Anti-cheat caps. Every phone applies these when it counts XP (yours and everyone on the leaderboard),
+// so XP can't be inflated by typing huge numbers or logging over and over.
+const DAILY_XP_CAP = 300;          // most workout XP one player can earn per day (quests are extra)
 const GEAR = [
   {id:"band",  name:"Headband", lvl:2},
   {id:"cap",   name:"Cap",      lvl:4},
@@ -205,14 +208,23 @@ function questsFor(k){
   return out.map(([ex, amt]) => ({ex, amt}));
 }
 const fmtAmt = (ex, a) => { const e = EXM[ex]; return e.unit === "reps" ? `${a} ${e.name.toLowerCase()}` : e.unit === "min" ? `${a} min ${e.name.toLowerCase()}` : `${a} mi ${e.name.toLowerCase()}`; };
-const xpFor = (ex, a) => Math.max(1, Math.round(EXM[ex].per * a));
+const xpFor = (ex, a) => Math.max(1, Math.round(EXM[ex].per * Math.min(Number(a) || 0, EXM[ex].max)));
+const capAmt = (ex, a) => Math.min(Math.max(Number(a) || 0, 0), EXM[ex].max);
 
 // derive everything from a player's log + awards
 function stats(p, awardsFor){
   const log = Array.isArray(p?.log) ? p.log : [];
   const byDay = {};
+  const dayXP = {}, soon = Date.now() + 12 * 3600e3;
+  for (const w of log) {
+    if (!EXM[w.ex]) continue;
+    const at = Number(w.at); if (!Number.isFinite(at) || at > soon) continue;      // no future-dated entries
+    const day = dayKey(new Date(at)), amt = capAmt(w.ex, w.amt); if (amt <= 0) continue;   // day comes from the time it was logged
+    dayXP[day] = (dayXP[day] || 0) + xpFor(w.ex, amt);
+    (byDay[day] ||= {})[w.ex] = (byDay[day][w.ex] || 0) + amt;
+  }
   let workXP = 0;
-  for (const w of log) { if (!EXM[w.ex]) continue; workXP += w.xp|0; (byDay[w.day] ||= {})[w.ex] = ((byDay[w.day] ||= {})[w.ex] || 0) + Number(w.amt); }
+  for (const d of Object.keys(dayXP)) workXP += Math.min(dayXP[d], DAILY_XP_CAP);
   let questXP = 0;
   for (const k of Object.keys(byDay)) for (const q of questsFor(k)) if ((byDay[k][q.ex] || 0) >= q.amt) questXP += QUEST_XP;
   const awardXP = awardsFor.reduce((s, a) => s + (a.xp|0), 0);
@@ -220,7 +232,8 @@ function stats(p, awardsFor){
   let streak = 0, k = dayKey();
   if (!byDay[k]) k = prevDay(k);
   while (byDay[k]) { streak++; k = prevDay(k); }
-  return {xp, level: levelOf(xp), streak, byDay, workXP, questXP, awardXP, workouts: log.length};
+  const today = Math.min(dayXP[dayKey()] || 0, DAILY_XP_CAP);
+  return {xp, level: levelOf(xp), streak, byDay, workXP, questXP, awardXP, workouts: log.length, todayXP: today, leftToday: DAILY_XP_CAP - today};
 }
 
 // ---------- tiny DOM helper (text only, never markup from data) ----------
@@ -518,7 +531,7 @@ function viewHistory(st){
     const confirming = S.confirmDel === w.id;
     card.append(h("div", {class: "row"},
       h("div", {class: "grow"}, h("b", {}, fmtAmt(w.ex, w.amt))),
-      h("span", {class: "xpplus"}, `+${w.xp} XP`),
+      h("span", {class: "xpplus"}, `+${EXM[w.ex] ? xpFor(w.ex, w.amt) : 0} XP`),
       confirming
         ? h("span", {style: "display:flex;gap:6px"}, h("button", {class: "mini danger", onclick: () => delWorkout(w.id)}, "Delete"), h("button", {class: "mini", onclick: () => { S.confirmDel = null; render(); }}, "Keep"))
         : h("button", {class: "mini", "aria-label": "Remove this workout", onclick: () => { S.confirmDel = w.id; render(); }}, "✕")));
@@ -762,6 +775,12 @@ function accountSheet(s){
 }
 
 // ---------- sheets ----------
+function worthLine(e, v){
+  if (!(Number.isFinite(v) && v >= e.min && v <= e.max)) return [`Enter ${e.min}–${e.max} ${e.unit}`];
+  const left = myStats().leftToday, x = xpFor(e.id, v);
+  if (left <= 0) return ["Daily XP limit reached. Come back tomorrow!"];
+  return ["Worth ", h("span", {}, `+${Math.min(x, left)} XP`), x > left ? ` (only ${left} left today)` : ""];
+}
 function openSheet(s){ S.sheet = s; render(); setTimeout(() => document.querySelector(".sheet input, .sheet button")?.focus(), 30); }
 function closeSheet(){ S.sheet = null; render(); }
 function renderSheet(){
@@ -774,13 +793,14 @@ function renderSheet(){
     if (s.amt == null) s.amt = e.def;
     const n = Number(s.amt), valid = Number.isFinite(n) && n >= e.min && n <= e.max;
     const input = h("input", {id: "log-amt", type: "number", inputmode: "decimal", value: String(s.amt), min: String(e.min), max: String(e.max), step: String(e.unit === "miles" ? 0.1 : 1), "aria-label": `Amount in ${e.unit}`,
-      oninput: ev => { s.amt = ev.target.value; const p = document.getElementById("log-prev"); const v = Number(s.amt); p.textContent = ""; if (Number.isFinite(v) && v >= e.min && v <= e.max) p.append("Worth ", h("span", {}, `+${xpFor(e.id, v)} XP`)); else p.append(`Enter ${e.min}–${e.max} ${e.unit}`); }});
+      oninput: ev => { s.amt = ev.target.value; const p = document.getElementById("log-prev"); p.replaceChildren(...worthLine(e, Number(s.amt))); }});
     const bump = d => { let v = Number(s.amt) || 0; v = Math.min(e.max, Math.max(e.min, Math.round((v + d) * 10) / 10)); s.amt = v; renderSheet(); };
     body = [
       h("h2", {style: "margin:0"}, "Log a workout"),
       h("div", {class: "exgrid"}, ...EX.map(x => h("button", {"aria-pressed": String(x.id === s.ex), onclick: () => { s.ex = x.id; s.amt = x.def; renderSheet(); }}, x.name, h("small", {}, x.unit)))),
       h("div", {class: "amt"}, h("button", {"aria-label": "Less", onclick: () => bump(-e.step)}, "−"), input, h("button", {"aria-label": "More", onclick: () => bump(e.step)}, "+")),
-      h("div", {class: "preview", id: "log-prev"}, ...(valid ? ["Worth ", h("span", {}, `+${xpFor(e.id, n)} XP`)] : [`Enter ${e.min}–${e.max} ${e.unit}`])),
+      h("div", {class: "preview", id: "log-prev"}, ...worthLine(e, n)),
+      h("p", {class: "sub", style: "margin:0;text-align:center"}, `Max ${e.max} ${e.unit} per log · ${DAILY_XP_CAP} workout XP per day`),
       h("button", {class: "big", onclick: logWorkout}, "ADD XP"),
       h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
   } else if (s.kind === "name") {
@@ -800,13 +820,14 @@ async function logWorkout(){
   const s = S.sheet, e = EXM[s.ex], amt = Math.round(Number(s.amt) * 10) / 10;
   if (!Number.isFinite(amt) || amt < e.min || amt > e.max) { toast(`Enter ${e.min}–${e.max} ${e.unit}`); return; }
   const before = myStats(), xp = xpFor(e.id, amt);
+  if (before.leftToday <= 0) { toast(`Daily limit reached (${DAILY_XP_CAP} XP). Come back tomorrow!`); return; }
   const w = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ex: e.id, amt, xp, at: Date.now(), day: dayKey()};
   S.me.log = [...S.me.log, w].slice(-400);
   S.lastEx = e.id; S.sheet = null; render();
   const after = myStats();
   const questsNew = after.questXP - before.questXP;
   if (after.level > before.level) toast(`LEVEL UP! LV ${after.level} 💪`, true);
-  else toast(`+${xp} XP${questsNew > 0 ? ` · quest complete +${questsNew}` : ""}`);
+  else toast(`+${after.workXP - before.workXP} XP${questsNew > 0 ? ` · quest complete +${questsNew}` : ""}${after.leftToday <= 0 ? " · daily limit reached" : ""}`);
   await saveMe();
 }
 async function delWorkout(id){ S.confirmDel = null; S.me.log = S.me.log.filter(w => w.id !== id); render(); if (await saveMe()) toast("Workout removed"); }
