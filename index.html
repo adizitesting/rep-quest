@@ -175,7 +175,6 @@ const EX = [
   {id:"bike",    name:"Bike",     unit:"min",  per:3,   step:5,  min:1,   max:180,  def:30},
   {id:"lift",    name:"Weights",  unit:"min",  per:4,   step:5,  min:1,   max:120,  def:45},
   {id:"yoga",    name:"Stretch",  unit:"min",  per:2,   step:5,  min:1,   max:90,  def:15},
-  {id:"steps",   name:"Steps",    unit:"steps",per:0.02, step:500, min:100, max:30000, def:5000},
   {id:"sport",   name:"Sports",   unit:"min",  per:3,   step:5,  min:1,   max:180,  def:60},
 ];
 const EXM = Object.fromEntries(EX.map(e => [e.id, e]));
@@ -207,7 +206,7 @@ function questsFor(k){
   for (let i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; out.push(pool.splice(h % pool.length, 1)[0]); }
   return out.map(([ex, amt]) => ({ex, amt}));
 }
-const fmtAmt = (ex, a) => { const e = EXM[ex]; return e.unit === "steps" ? `${Number(a).toLocaleString()} steps` : e.unit === "reps" ? `${a} ${e.name.toLowerCase()}` : e.unit === "min" ? `${a} min ${e.name.toLowerCase()}` : `${a} mi ${e.name.toLowerCase()}`; };
+const fmtAmt = (ex, a) => { const e = EXM[ex]; return e.unit === "reps" ? `${a} ${e.name.toLowerCase()}` : e.unit === "min" ? `${a} min ${e.name.toLowerCase()}` : `${a} mi ${e.name.toLowerCase()}`; };
 const xpFor = (ex, a) => Math.max(1, Math.round(EXM[ex].per * Math.min(Number(a) || 0, EXM[ex].max)));
 const capAmt = (ex, a) => Math.min(Math.max(Number(a) || 0, 0), EXM[ex].max);
 
@@ -832,7 +831,7 @@ function renderSheet(){
       h("div", {class: "exgrid"}, ...EX.map(x => h("button", {"aria-pressed": String(x.id === s.ex), onclick: () => { s.ex = x.id; s.amt = x.def; renderSheet(); }}, x.name, h("small", {}, x.unit)))),
       h("div", {class: "amt"}, h("button", {"aria-label": "Less", onclick: () => bump(-e.step)}, "−"), input, h("button", {"aria-label": "More", onclick: () => bump(e.step)}, "+")),
       h("div", {class: "preview", id: "log-prev"}, ...worthLine(e, n)),
-      h("p", {class: "sub", style: "margin:0;text-align:center"}, e.id === "steps" ? "Enter today's total from the Health app. It replaces today's earlier steps." : `Max ${e.max} ${e.unit} per log`),
+      h("p", {class: "sub", style: "margin:0;text-align:center"}, `Max ${e.max} ${e.unit} per log`),
       h("button", {class: "big", onclick: logWorkout}, "ADD XP"),
       h("button", {class: "mini", style: "min-height:48px", onclick: closeSheet}, "Cancel")];
   } else if (s.kind === "name") {
@@ -853,32 +852,12 @@ async function logWorkout(){
   if (!Number.isFinite(amt) || amt < e.min || amt > e.max) { toast(`Enter ${e.min}–${e.max} ${e.unit}`); return; }
   const before = myStats(), xp = xpFor(e.id, amt);
   const w = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ex: e.id, amt, xp, at: Date.now(), day: dayKey()};
-  S.me.log = [...(e.id === "steps" ? withoutTodaysSteps(S.me.log) : S.me.log), w].slice(-400);
+  S.me.log = [...S.me.log, w].slice(-400);
   S.lastEx = e.id; S.sheet = null; render();
   const after = myStats();
   const questsNew = after.questXP - before.questXP;
   if (after.level > before.level) toast(`LEVEL UP! LV ${after.level} 💪`, true);
-  else if (e.id === "steps") toast(`Today's steps: ${amt.toLocaleString()} (${xpFor("steps", amt)} XP)${questsNew > 0 ? ` · quest complete +${questsNew}` : ""}`);
   else toast(`+${after.workXP - before.workXP} XP${questsNew > 0 ? ` · quest complete +${questsNew}` : ""}`);
-  await saveMe();
-}
-// Steps are a daily total: a new steps entry replaces today's earlier one, so syncing twice doesn't double-count.
-function withoutTodaysSteps(log){ const t = dayKey(); return log.filter(w => !(w.ex === "steps" && dayKey(new Date(Number(w.at))) === t)); }
-// ?steps=8432 in the link (sent by the Apple Shortcut) sets today's steps.
-let stepsParamDone = false;
-async function applyStepsParam(){
-  if (stepsParamDone) return; stepsParamDone = true;
-  const q = new URLSearchParams(location.search), raw = q.get("steps");
-  if (raw == null) return;
-  q.delete("steps"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
-  const n = Math.round(Number(String(raw).replace(/[^0-9.]/g, "")));
-  const e = EXM.steps;
-  if (!Number.isFinite(n) || n < e.min) { toast(n > 0 ? `Steps sync: under ${e.min} steps, nothing added yet` : "Steps sync didn't include a number"); return; }
-  const amt = Math.min(n, e.max), before = myStats();
-  S.me.log = [...withoutTodaysSteps(S.me.log), {id: Date.now().toString(36) + "st", ex: "steps", amt, xp: xpFor("steps", amt), at: Date.now(), day: dayKey()}].slice(-400);
-  render();
-  const gained = myStats().xp - before.xp;
-  toast(`Synced ${amt.toLocaleString()} steps today${gained > 0 ? ` · +${gained} XP` : ""}`);
   await saveMe();
 }
 async function delWorkout(id){ S.confirmDel = null; S.me.log = S.me.log.filter(w => w.id !== id); render(); if (await saveMe()) toast("Workout removed"); }
@@ -887,7 +866,7 @@ async function setColor(c){ S.me.color = c; render(); await saveMe(); }
 async function setSkin(c){ S.me.skin = c; render(); await saveMe(); }
 
 // ---------- boot ----------
-function startLocal(msg){ S.me = loadLocal() || blankPlayer(); S.mode = "local"; S.bannerMsg = msg; render(); applyStepsParam(); }
+function startLocal(msg){ S.me = loadLocal() || blankPlayer(); S.mode = "local"; S.bannerMsg = msg; render(); }
 async function resolveNames(){
   if (!S.user) return;
   const ids = [...new Set([...Object.keys(S.players), ...S.awards.map(a => a.to)])].filter(id => !(id in S.names));
@@ -913,7 +892,6 @@ function startLive(db, uid){
         if (local && local.log && local.log.length) saveMe().then(ok => ok && toast("Your progress joined the leaderboard"));
       }
       S.mode = "live";
-      setTimeout(applyStepsParam, 0);
       if (S.backend === "firebase" && !S.me.tag && !S.sheet) setTimeout(() => !S.sheet && openSheet({kind: "name"}), 400);
     } else if (next[uid] && !snap.metadata.hasPendingWrites) {
       S.me = fix(JSON.parse(JSON.stringify(next[uid])));             // same player on another device
