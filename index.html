@@ -665,18 +665,34 @@ function bansCard(){
     .map(uid => ({uid, p: S.players[uid], banned: isBanned(uid)}))
     .sort((a, b) => (b.banned - a.banned) || displayName(a.uid, a.p).localeCompare(displayName(b.uid, b.p)));
   return h("section", {class: "card stack"},
-    h("h2", {style: "margin:0"}, "Ban players"),
-    h("p", {class: "sub"}, "Banned players disappear from the leaderboard and can't save workouts. You can unban them any time."),
+    h("h2", {style: "margin:0"}, "Kick or ban players"),
+    h("p", {class: "sub"}, "Kick removes a player and wipes their progress, but they can rejoin fresh. Ban hides them from the leaderboard and blocks saving until you unban them."),
     all.length ? h("div", {}, ...all.map(r => {
-      const key = "b:" + r.uid;
-      const ctl = S.confirmBan === key
-        ? h("span", {style: "display:flex;gap:6px"},
-            h("button", {class: "mini" + (r.banned ? "" : " danger"), onclick: () => setBan(r.uid, !r.banned)}, r.banned ? "Unban" : "Ban"),
-            h("button", {class: "mini", onclick: () => { S.confirmBan = null; render(); }}, "Cancel"))
-        : h("button", {class: "mini" + (r.banned ? "" : " danger"), onclick: () => { S.confirmBan = key; render(); }}, r.banned ? "Unban" : "Ban");
+      const cancel = h("button", {class: "mini", onclick: () => { S.confirmBan = null; render(); }}, "Cancel");
+      let ctl;
+      if (S.confirmBan === "b:" + r.uid) ctl = h("span", {style: "display:flex;gap:6px"},
+        h("button", {class: "mini" + (r.banned ? "" : " danger"), onclick: () => setBan(r.uid, !r.banned)}, r.banned ? "Unban" : "Ban"), cancel);
+      else if (S.confirmBan === "k:" + r.uid) ctl = h("span", {style: "display:flex;gap:6px"},
+        h("button", {class: "mini danger", onclick: () => kickPlayer(r.uid)}, "Kick + wipe"), cancel);
+      else ctl = h("span", {style: "display:flex;gap:6px"},
+        r.banned ? null : h("button", {class: "mini", onclick: () => { S.confirmBan = "k:" + r.uid; render(); }}, "Kick"),
+        h("button", {class: "mini" + (r.banned ? "" : " danger"), onclick: () => { S.confirmBan = "b:" + r.uid; render(); }}, r.banned ? "Unban" : "Ban"));
       return h("div", {class: "row"}, h("div", {class: "grow"}, h("b", {}, displayName(r.uid, r.p)),
         h("div", {class: "note"}, r.banned ? "Banned" : S.coaches[r.uid] ? "Coach" : "Player")), ctl);
     })) : h("p", {class: "sub"}, "No other players yet."));
+}
+// Kick: delete the player's profile, awards and custom rank. Their app notices and starts them over.
+async function kickPlayer(uid){
+  S.confirmBan = null;
+  const name = displayName(uid, S.players[uid]);
+  try {
+    if (S.coaches[uid]) { try { await S.db.doc("coaches/" + uid).delete(); } catch {} }
+    await Promise.all(awardsOf(uid).map(a => S.db.doc("awards/" + a.id).delete().catch(() => {})));
+    if (S.ranks[uid]) await S.db.doc("ranks/" + uid).delete().catch(() => {});
+    await S.db.doc("players/" + uid).delete();
+    toast(`${name} was kicked`);
+  } catch (e) { toast(e && e.code === "permission-denied" ? "Firebase refused that. Publish the latest Rep Quest rules first." : "Couldn't kick them. Try again."); }
+  render();
 }
 async function setBan(uid, on){
   S.confirmBan = null;
@@ -876,7 +892,7 @@ async function resolveNames(){
 function startLive(db, uid){
   S.db = db; S.uid = uid;
   const timer = setTimeout(() => { if (S.mode === "loading") { S.me = loadLocal() || blankPlayer(); S.mode = "live"; } S.stale = true; render(); }, 10000);
-  let gotMe = false;
+  let gotMe = false, hadMine = false;
   const fix = p => { if (!Array.isArray(p.log)) p.log = []; if (!Array.isArray(p.gear)) p.gear = []; return p; };
   db.collection("players").onSnapshot(snap => {
     const next = {};
@@ -895,7 +911,14 @@ function startLive(db, uid){
       if (S.backend === "firebase" && !S.me.tag && !S.sheet) setTimeout(() => !S.sheet && openSheet({kind: "name"}), 400);
     } else if (next[uid] && !snap.metadata.hasPendingWrites) {
       S.me = fix(JSON.parse(JSON.stringify(next[uid])));             // same player on another device
+    } else if (!next[uid] && hadMine && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+      // my profile was deleted by the coach: start over instead of saving the old progress back
+      try { localStorage.removeItem(LOCAL_KEY); } catch {}
+      S.me = blankPlayer(); hadMine = false;
+      toast("The coach removed you from the leaderboard. Your progress was reset.", true);
+      setTimeout(() => !S.sheet && openSheet({kind: "name"}), 600);
     }
+    if (next[uid]) hadMine = true;
     if (!snap.metadata.fromCache) { clearTimeout(timer); S.stale = false; }
     render(); resolveNames();
   }, e => {
