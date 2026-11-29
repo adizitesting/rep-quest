@@ -402,7 +402,7 @@ function drawAthlete({level, gear, color, skin}){            // sanitize shared 
 
 // ---------- state ----------
 const S = {
-  db: null, user: null, uid: null, isOwner: false, isHead: false, coaches: {}, mode: "loading", // loading | live | local
+  db: null, user: null, uid: null, isOwner: false, isHead: false, coaches: {}, bans: {}, mode: "loading", // loading | live | local
   me: null,            // my player doc
   players: {},         // uid -> doc
   awards: [],          // [{id, ...}]
@@ -423,6 +423,7 @@ let writing = Promise.resolve();
 function saveMe(){
   const snapshot = JSON.parse(JSON.stringify(S.me));
   if (S.mode !== "live") { saveLocal(snapshot); return Promise.resolve(true); }
+  if (S.backend === "firebase" && isBanned(S.uid)) { toast("You've been banned from the leaderboard, so this wasn't saved."); return Promise.resolve(false); }
   if (S.backend === "firebase") {                       // Firestore queues writes offline and keeps them in order itself
     S.db.doc("players/" + S.uid).set(snapshot).catch(e => toast(e && e.code === "permission-denied" ? "The leaderboard server refused that save. Check the Firebase rules setup." : "Couldn't sync. It will retry when you're online."));
     return Promise.resolve(true);
@@ -460,7 +461,8 @@ function render(){
   document.getElementById("streakChip").replaceChildren(h("span", {class: "flame", "aria-hidden": "true"}, st.streak ? "▲" : "●"), ` ${st.streak} day streak`);
   const b = document.getElementById("banner");
   b.replaceChildren();
-  if (S.mode === "local" && S.bannerMsg) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, S.bannerMsg));
+  if (S.mode === "live" && S.uid && isBanned(S.uid)) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, "You've been banned from the Rep Quest leaderboard by the head coach. Your workouts won't be saved or shown."));
+  else if (S.mode === "local" && S.bannerMsg) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, S.bannerMsg));
   else if (S.stale) b.append(h("div", {class: "banner", style: "margin-bottom:14px"}, "Can't reach the leaderboard right now. What you see may be out of date."));
   const v = document.getElementById("view");
   v.replaceChildren(...({home: viewHome, history: viewHistory, board: viewBoard, coach: viewCoach}[S.tab] || viewHome)(st));
@@ -550,8 +552,9 @@ function awardRow(a){
     h("span", {class: "note"}, new Date(a.at).toLocaleDateString(undefined, {month: "short", day: "numeric"})));
 }
 
+const isBanned = uid => !!(S.bans && S.bans[uid]);
 function board(){
-  const ids = Object.keys(S.players);
+  const ids = Object.keys(S.players).filter(uid => !isBanned(uid));
   return ids.map(uid => { const p = S.players[uid]; const st = stats(p, awardsOf(uid));
     const badges = [...new Set(awardsOf(uid).map(a => a.badge).filter(Boolean))];
     return {uid, p, st, badges, rank: S.ranks[uid]?.title || autoRank(st.level), custom: !!S.ranks[uid]?.title}; })
@@ -617,7 +620,7 @@ function viewCoach(){
         ? h("span", {style: "display:flex;gap:6px"}, h("button", {class: "mini danger", onclick: () => delAward(a.id)}, "Remove"), h("button", {class: "mini", onclick: () => { S.confirmAward = null; render(); }}, "Keep"))
         : h("button", {class: "mini", "aria-label": "Remove this award", onclick: () => { S.confirmAward = a.id; render(); }}, "Undo"))))
     : h("p", {class: "sub"}, "Nothing given to this player yet."));
-  return [h("p", {class: "sub"}, "Only coaches see this tab. Awards and ranks show up on your players' phones right away."), give, rank, log, coachesCard(rows)];
+  return [h("p", {class: "sub"}, "Only coaches see this tab. Awards and ranks show up on your players' phones right away."), give, rank, log, coachesCard(rows), bansCard()];
 }
 async function giveAward(){
   const xp = Math.trunc(Number(C.xp)), note = C.note.trim().slice(0, 80), badge = C.badge.trim().slice(0, 24);
@@ -654,6 +657,38 @@ function coachesCard(rows){
       else ctl = h("button", {class: "mini", onclick: () => { S.confirmCoach = key; render(); }}, role ? "Remove coach" : "Make coach");
       return h("div", {class: "row"}, h("div", {class: "grow"}, h("b", {}, displayName(r.uid, r.p)), h("div", {class: "note"}, label)), ctl);
     })));
+}
+// Head coach only: ban players. Banned players vanish from the leaderboard and Firebase blocks their saves.
+function bansCard(){
+  if (!S.isHead || S.backend !== "firebase") return null;
+  const all = Object.keys(S.players).filter(uid => uid !== S.uid && S.coaches[uid] !== "head")
+    .map(uid => ({uid, p: S.players[uid], banned: isBanned(uid)}))
+    .sort((a, b) => (b.banned - a.banned) || displayName(a.uid, a.p).localeCompare(displayName(b.uid, b.p)));
+  return h("section", {class: "card stack"},
+    h("h2", {style: "margin:0"}, "Ban players"),
+    h("p", {class: "sub"}, "Banned players disappear from the leaderboard and can't save workouts. You can unban them any time."),
+    all.length ? h("div", {}, ...all.map(r => {
+      const key = "b:" + r.uid;
+      const ctl = S.confirmBan === key
+        ? h("span", {style: "display:flex;gap:6px"},
+            h("button", {class: "mini" + (r.banned ? "" : " danger"), onclick: () => setBan(r.uid, !r.banned)}, r.banned ? "Unban" : "Ban"),
+            h("button", {class: "mini", onclick: () => { S.confirmBan = null; render(); }}, "Cancel"))
+        : h("button", {class: "mini" + (r.banned ? "" : " danger"), onclick: () => { S.confirmBan = key; render(); }}, r.banned ? "Unban" : "Ban");
+      return h("div", {class: "row"}, h("div", {class: "grow"}, h("b", {}, displayName(r.uid, r.p)),
+        h("div", {class: "note"}, r.banned ? "Banned" : S.coaches[r.uid] ? "Coach" : "Player")), ctl);
+    })) : h("p", {class: "sub"}, "No other players yet."));
+}
+async function setBan(uid, on){
+  S.confirmBan = null;
+  const name = displayName(uid, S.players[uid]);
+  try {
+    if (on) {
+      if (S.coaches[uid]) { try { await S.db.doc("coaches/" + uid).delete(); } catch {} }   // a banned coach loses coach powers
+      await S.db.doc("bans/" + uid).set({at: Date.now()});
+    } else await S.db.doc("bans/" + uid).delete();
+    toast(on ? `${name} is banned` : `${name} is unbanned`);
+  } catch (e) { toast(e && e.code === "permission-denied" ? "Firebase refused that. Publish the latest Rep Quest rules first." : "Couldn't save that. Try again."); }
+  render();
 }
 async function setCoach(uid, on){
   S.confirmCoach = null;
@@ -886,6 +921,7 @@ async function bootFirebase(){
     if (!auth.currentUser) await auth.signInAnonymously();
     const uid = auth.currentUser.uid;
     try { const cd = await db.doc("coaches/" + uid).get(); S.isOwner = cd.exists; S.isHead = cd.exists && (cd.data() || {}).role === "head"; } catch { S.isOwner = S.isHead = false; }
+    db.collection("bans").onSnapshot(snap => { const m = {}; for (const d of snap.docs) if (d.exists) m[d.id] = true; S.bans = m; render(); }, () => {});
     if (S.isHead) db.collection("coaches").onSnapshot(snap => { const m = {}; for (const d of snap.docs) if (d.exists) m[d.id] = (d.data() || {}).role || "coach"; S.coaches = m; render(); }, () => {});
     startLive(db, uid);
   } catch (e) {

@@ -9,11 +9,12 @@ service cloud.firestore {
     function isHead() {
       return isCoach() && get(/databases/$(database)/documents/coaches/$(request.auth.uid)).data.role == 'head';
     }
+    function isBanned(uid) { return exists(/databases/$(database)/documents/bans/$(uid)); }
 
     // Each player owns their own profile + workout log. Everyone in the squad can read them.
     match /players/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow create, update: if signedIn() && request.auth.uid == uid && !isBanned(uid)
         && request.resource.data.keys().hasOnly(['tag', 'color', 'skin', 'gear', 'log', 'joined'])
         && request.resource.data.get('tag', '') is string
         && request.resource.data.get('tag', '').size() <= 20
@@ -54,6 +55,15 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['role'])
         && request.resource.data.role == 'coach';
       allow delete: if isHead() && uid != request.auth.uid && resource.data.role != 'head';
+    }
+
+    // Bans: only the head coach can ban or unban. The head coach can't be banned.
+    match /bans/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isHead() && uid != request.auth.uid
+        && !(exists(/databases/$(database)/documents/coaches/$(uid)) && get(/databases/$(database)/documents/coaches/$(uid)).data.role == 'head')
+        && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at is int;
+      allow delete: if isHead();
     }
   }
 }
