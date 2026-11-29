@@ -206,7 +206,7 @@ function questsFor(k){
   for (let i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; out.push(pool.splice(h % pool.length, 1)[0]); }
   return out.map(([ex, amt]) => ({ex, amt}));
 }
-const fmtAmt = (ex, a) => { const e = EXM[ex]; return e.unit === "reps" ? `${a} ${e.name.toLowerCase()}` : e.unit === "min" ? `${a} min ${e.name.toLowerCase()}` : `${a} mi ${e.name.toLowerCase()}`; };
+const fmtAmt = (ex, a) => { const e = EXM[ex]; if (!e) return `${a} ${ex}`; return e.unit === "reps" ? `${a} ${e.name.toLowerCase()}` : e.unit === "min" ? `${a} min ${e.name.toLowerCase()}` : `${a} mi ${e.name.toLowerCase()}`; };
 const xpFor = (ex, a) => Math.max(1, Math.round(EXM[ex].per * Math.min(Number(a) || 0, EXM[ex].max)));
 const capAmt = (ex, a) => Math.min(Math.max(Number(a) || 0, 0), EXM[ex].max);
 
