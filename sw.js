@@ -1,5 +1,5 @@
 // Rep Quest offline cache: app shell cached on install, fonts cached as they load.
-const CACHE = "repquest-v8";
+const CACHE = "repquest-v9";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "firebase-config.js", "icon-180.png", "icon-192.png", "icon-512.png",
   "vendor/firebase-app-compat.js", "vendor/firebase-auth-compat.js", "vendor/firebase-firestore-compat.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

@@ -67,7 +67,8 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .rank.custom{background:var(--xp);color:var(--xp-ink)}
 .bar{height:16px;border-radius:999px;background:var(--surface2);overflow:hidden;margin-top:10px;border:2px solid var(--line)}
 .bar i{display:block;height:100%;background:var(--xp);border-radius:999px;transition:width .5s}
-.barlabel{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;font-size:13px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.barlabel{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;font-size:13px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.barlabel span{white-space:nowrap}
 .big{width:100%;padding:18px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);font-family:var(--display);font-size:22px;letter-spacing:.5px;box-shadow:0 5px 0 color-mix(in srgb,var(--accent) 60%,#000)}
 .big:active{transform:translateY(3px);box-shadow:0 2px 0 color-mix(in srgb,var(--accent) 60%,#000)}
 h2{font-family:var(--display);font-size:18px;font-weight:400;margin:0 0 10px;letter-spacing:.3px}
